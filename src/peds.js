@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CELL, HS, SLAB_H } from './config.js';
 import { cell, DISTRICTS } from './map.js';
 
-const N = 130;
+const N = 180;
 const RANGE = 2; // blocks around the player that have people on them
 const CLOTHES = [0x3a4a6a, 0x6a3a3a, 0x2a2a30, 0x5a5a48, 0x7a6a4a, 0x2f4a40, 0x8a8a90, 0x4a2f5a, 0xb0a070];
 const SKIN = [0xe0b090, 0xc08a60, 0x8a5a3a, 0xf0c8a8, 0x6a4028];
@@ -16,7 +16,8 @@ function boxGeo(x0, y0, z0, x1, y1, z1) {
   return g;
 }
 
-// Blocky people walking laps of their block's pavement, some under umbrellas.
+// Blocky people walking laps of their block's pavement, some under umbrellas
+// when it rains.
 // A fixed pool is recycled onto the blocks nearest the player.
 export class Peds {
   constructor(scene) {
@@ -41,6 +42,7 @@ export class Peds {
         bx: Math.floor(Math.random() * (2 * RANGE + 1)) - RANGE, bz: Math.floor(Math.random() * (2 * RANGE + 1)) - RANGE,
         t: Math.random() * 1000, dir: Math.random() < 0.5 ? -1 : 1, speed: 0.9 + Math.random() * 0.8,
         inset: 1.3 + Math.random() * 1.2, phase: Math.random() * 6.28, umbrella: Math.random() < 0.45,
+        brollyAt: 0.15 + Math.random() * 0.7, // how hard it must rain before they open it
         aside: 0, // metres stepped toward the middle of the block, to let a walker by
       };
       this.peds.push(p);
@@ -55,7 +57,8 @@ export class Peds {
   }
 
   // walker: where someone on foot is, or null. People step aside for them.
-  update(dt, focus, walker) {
+  // rain: 0 (dry) to 1 (raining); umbrellas open and close one by one with it.
+  update(dt, focus, walker, rain = 1) {
     const fcx = Math.floor(focus.x / CELL), fcz = Math.floor(focus.z / CELL);
     for (let i = 0; i < N; i++) {
       const p = this.peds[i];
@@ -102,8 +105,9 @@ export class Peds {
       _m.makeRotationY(yaw).setPosition(x, y, z);
       this.body.setMatrixAt(i, _m);
       this.head.setMatrixAt(i, _m);
-      this.stick.setMatrixAt(i, p.umbrella ? _m : ZERO);
-      this.canopy.setMatrixAt(i, p.umbrella ? _m : ZERO);
+      const brolly = p.umbrella && rain > p.brollyAt;
+      this.stick.setMatrixAt(i, brolly ? _m : ZERO);
+      this.canopy.setMatrixAt(i, brolly ? _m : ZERO);
       for (let k = 0; k < 2; k++) {
         _a.makeTranslation(k ? 0.13 : -0.13, 0.8, 0);
         _b.makeRotationX(k ? swing : -swing);

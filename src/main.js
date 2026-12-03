@@ -510,7 +510,7 @@ function frame(now) {
   const walker = mode === 'walk' ? player.pos : null;
   traffic.update(dt, focus);
   roads.update(dt, focus, walker, car.pos, parked.cars);
-  peds.update(dt, focus, walker);
+  peds.update(dt, focus, walker, rain.fade);
   landmarks.update(dt, sky.night);
   boats.update(dt);
   if (active) trackPlace(dt);
