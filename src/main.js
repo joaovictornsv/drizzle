@@ -6,7 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { U, makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
 import { City } from './city.js';
-import { Sky } from './sky.js';
+import { Sky, THEMES } from './sky.js';
 import { Rain } from './rain.js';
 import { Input } from './input.js';
 import { Player } from './player.js';
@@ -16,7 +16,7 @@ import { Peds } from './peds.js';
 import { AudioSys } from './audio.js';
 import { Landmarks } from './landmarks.js';
 import { Boats } from './boats.js';
-import { MapView } from './mapview.js';
+import { MapView, MiniMap } from './mapview.js';
 import { Parked } from './parked.js';
 import { CELL } from './config.js';
 import { cell, landmarkAt, DISTRICTS } from './map.js';
@@ -34,7 +34,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 1600);
 
 const mats = { solid: makeSolidMaterial(), glow: makeGlowMaterial(makeSignAtlas()), decal: makeDecalMaterial() };
-const sky = new Sky(scene);
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('drizzle.theme'); } catch { /* ignore */ }
+const sky = new Sky(scene, savedTheme || 'cycle');
 const city = new City(scene, mats);
 const rain = new Rain(scene);
 const input = new Input(canvas);
@@ -45,7 +47,8 @@ const peds = new Peds(scene);
 const audio = new AudioSys();
 const landmarks = new Landmarks(scene);
 const boats = new Boats(scene, mats);
-const map = new MapView($('map'), $('mapc'), $('legend'));
+const map = new MapView($('map'), $('mapc'), $('legend'), $('map-tip'), travelTo);
+const mini = new MiniMap($('mini'), map);
 const parked = new Parked(scene, mats);
 
 // A little bounce light so nearby walls read while on foot.
@@ -190,6 +193,32 @@ function setPace(kind, i) {
   }
 }
 
+// --- minimap in the corner: off unless switched on --------------------------
+function setMinimap(on) {
+  mini.toggle(on);
+  try { localStorage.setItem('drizzle.minimap', on ? '1' : '0'); } catch { /* ignore */ }
+  for (const b of $('opt-mini').children) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === on));
+  return on;
+}
+$('opt-mini').addEventListener('click', (e) => { if (e.target.dataset.v) setMinimap(e.target.dataset.v === '1'); });
+{
+  let saved = null;
+  try { saved = localStorage.getItem('drizzle.minimap'); } catch { /* ignore */ }
+  setMinimap(saved === '1');
+}
+
+// --- theme: the look of the sky and the light ------------------------------
+const THEME_IDS = Object.keys(THEMES);
+function setTheme(id) {
+  sky.setTheme(id);
+  try { localStorage.setItem('drizzle.theme', sky.theme); } catch { /* ignore */ }
+  for (const b of $('theme').children) b.setAttribute('aria-pressed', String(b.dataset.v === sky.theme));
+  return THEMES[sky.theme].name;
+}
+$('theme').innerHTML = THEME_IDS.map((id) => `<button type="button" data-v="${id}">${THEMES[id].name}</button>`).join('');
+$('theme').addEventListener('click', (e) => { if (e.target.dataset.v) setTheme(e.target.dataset.v); });
+setTheme(sky.theme);
+
 // --- sound panel (on the title / pause screen) -----------------------------
 function syncSound() {
   for (const kind of ['music', 'rain']) {
@@ -219,7 +248,7 @@ let started = false, paused = true, pausedAt = 0;
 const hasMouse = () => document.pointerLockElement === canvas;
 const grabMouse = () => Promise.resolve(canvas.requestPointerLock()).catch(() => {});
 
-function resume() {
+function resume(viaEsc = false) {
   if (!paused) return;
   paused = false;
   overlay.classList.add('off');
@@ -227,9 +256,7 @@ function resume() {
   const first = !started;
   started = true;
   if (first) toast('The car is parked just ahead', 5);
-  grabMouse().then(() => setTimeout(() => {
-    if (!paused && !hasMouse() && !auto) toast(MOUSE_HINT, 5);
-  }, 200));
+  if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
 }
 
 function pause() {
@@ -241,17 +268,83 @@ function pause() {
   overlay.classList.remove('off');
 }
 
-overlay.addEventListener('click', resume);
-canvas.addEventListener('click', () => { if (!paused && !hasMouse()) grabMouse(); });
+overlay.addEventListener('click', () => resume());
+canvas.addEventListener('click', () => {
+  if (paused && !auto) return;
+  if (map.isOpen) closeMap(); // a click beside the map puts it away
+  else if (!hasMouse()) grabMouse();
+});
+
+// --- the big map ------------------------------------------------------------
+// The map needs a pointer to click with, so opening it lets go of the mouse
+// without pausing; closing it takes the mouse back. The game runs on underneath.
+function openMap() {
+  map.toggle(true);
+  if (hasMouse()) document.exitPointerLock();
+}
+function closeMap(viaEsc = false) {
+  if (!map.isOpen) return;
+  map.toggle(false);
+  if (paused || auto) return;
+  if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
+}
+
+// Travel: go straight to the street beside block (cx, cz). On foot you arrive
+// on foot; in the car you arrive in the car, at the height you were flying.
+let travelling = false;
+function travelTo(cx, cz) {
+  if (travelling || (paused && !auto) || cell(cx, cz) === '~') return;
+  travelling = true;
+  closeMap();
+  $('fade').classList.add('on');
+  setTimeout(() => { // once the screen has gone dark
+    const z = cz * CELL + CELL / 2, lm = landmarkAt(cx, cz);
+    if (mode === 'walk') {
+      player.pos.set(cx * CELL + 2, 0, z);
+      player.vel.set(0, 0, 0);
+      player.onGround = true;
+      // Face a landmark; otherwise look up the street.
+      player.yaw = lm ? -Math.PI / 2 : 0;
+      player.pitch = lm ? 0.25 : 0;
+    } else {
+      car.pos.set(cx * CELL + 2.6, Math.max(car.pos.y, car.r), z);
+      car.vel.set(0, 0, 0);
+      car.yaw = 0; car.yawVel = 0; car.camYaw = 0; car.orbYaw = 0; car.autopilot = false;
+    }
+    city.update(mode === 'walk' ? player.pos.x : car.pos.x, z, 9999); // build the surroundings now
+    $('fade').classList.remove('on');
+    travelling = false;
+  }, 300);
+}
 const MOUSE_HINT = 'Click to look around with the mouse';
+// Esc and the mouse. To the browser Esc means "release the mouse", and it can
+// apply that to the very press that closed a menu, taking back a capture the
+// game was only just given: the menu would then open again at once. So after
+// an Esc the mouse is only asked for once the key is up, and a capture lost
+// right after that counts as "not given", not as a request to pause.
+let escGrab = false, escGrace = 0;
+const hintLater = () => setTimeout(() => { if (!paused && !map.isOpen && !hasMouse() && !auto) toast(MOUSE_HINT, 5); }, 200);
+window.addEventListener('keyup', (e) => {
+  if (e.code !== 'Escape' || !escGrab) return;
+  escGrab = false;
+  if (paused || map.isOpen || auto) return;
+  escGrace = performance.now() + 500;
+  grabMouse().then(hintLater);
+});
 document.addEventListener('pointerlockchange', () => {
-  if (!hasMouse()) pause();
+  if (!hasMouse()) {
+    if (map.isOpen) return;
+    if (performance.now() < escGrace) { hintLater(); return; }
+    pause();
+  }
   else if ($('toast').textContent === MOUSE_HINT) $('toast').classList.remove('on'); // hint no longer needed
 });
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || !started) return;
   // The Esc that released the mouse may also arrive here: do not let it undo its own pause.
-  if (paused) { if (performance.now() - pausedAt > 400) resume(); }
+  e.preventDefault(); // handled here: the browser need not act on it as well
+  if (paused) { if (performance.now() - pausedAt > 400) resume(true); }
+  else if (map.isOpen) closeMap(true);
   else if (!hasMouse()) pause();
 });
 
@@ -260,6 +353,7 @@ const prevCam = new THREE.Vector3(), camVel = new THREE.Vector3(), focus = new T
 let last = performance.now(), time = 0, hudClock = 0;
 let perfAcc = 0, perfN = 0, perfWait = 4;
 let wasAtSea = false;
+let wet = rain.enabled ? 1 : 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -285,7 +379,10 @@ function frame(now) {
       car.autopilot = !car.autopilot;
       toast(car.autopilot ? 'Cruise on' : 'Cruise off', 2);
     }
-    if (input.hit('KeyM')) map.toggle();
+    if (input.hit('KeyM')) { if (map.isOpen) closeMap(); else openMap(); }
+    if (input.hit('KeyG')) toast(setMinimap(!mini.on) ? 'Minimap on' : 'Minimap off', 2);
+    if (input.hit('KeyL')) toast(`Theme: ${setTheme(THEME_IDS[(THEME_IDS.indexOf(sky.theme) + 1) % THEME_IDS.length])}`, 2.5);
+    if (input.hit('KeyT') && sky.fixed) toast('Time stands still in this theme. L changes theme', 3.5);
     if (input.hit('KeyV')) {
       const kind = mode === 'walk' ? 'walk' : 'car';
       toast(`${kind === 'walk' ? 'Walking' : 'Car'}: ${PACE_NAMES[setPace(kind, (pace[kind] + 1) % 3)]}`, 2);
@@ -345,12 +442,16 @@ function frame(now) {
     wasAtSea = car.atSea;
     if (wasAtSea) toast('Only open water out here. The island is behind you', 6);
   }
-  if (map.isOpen) {
-    map.draw(mode === 'walk' ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : { x: car.pos.x, z: car.pos.z, yaw: car.yaw },
-      mode === 'walk' ? car.pos : null, time, parked.cars);
+  if (map.isOpen || mini.on) {
+    const you = mode === 'walk' ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : { x: car.pos.x, z: car.pos.z, yaw: car.yaw };
+    const left = mode === 'walk' ? car.pos : null;
+    if (map.isOpen) map.draw(you, left, time, parked.cars);
+    mini.draw(you, left, parked.cars);
   }
   rain.update(dt, camera, camVel, sky.night);
-  U.uWet.value = 0.3 + 0.7 * rain.fade; // streets stay a little damp
+  // Puddles and the wet sheen follow the rain, and dry out a few seconds after it stops.
+  wet += (rain.fade - wet) * Math.min(1, dt * 0.5);
+  U.uWet.value = wet;
   audio.update({ inCar: mode === 'drive', rain: rain.amount });
 
   // HUD
@@ -390,5 +491,5 @@ player.applyCamera(camera);
 prevCam.copy(camera.position);
 $('go').textContent = 'click to wander';
 if (auto) overlay.classList.add('off');
-window.__g = { scene, camera, renderer, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, parked, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+window.__g = { scene, camera, renderer, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
 requestAnimationFrame(frame);

@@ -15,16 +15,61 @@ const KEYS = [
   { h: 19.2, zen: 0x14102c, hor: 0x923466, sun: 0xff6a8a, sunI: 0.5, hs: 0x4a4488, hg: 0x3c1834, hi: 1.5, night: 0.8, fog: 0.004, lit: 0.5 },
   { h: 20.6, ...NIGHT, lit: 0.58 },
   { h: 24, ...NIGHT, lit: 0.4 },
-].map((k) => ({
-  ...k,
-  zen: new THREE.Color(k.zen), hor: new THREE.Color(k.hor), sun: new THREE.Color(k.sun),
-  hs: new THREE.Color(k.hs), hg: new THREE.Color(k.hg),
-}));
+].map(look);
+
+// A look ready for blending: colours as THREE.Color.
+function look(k) {
+  return {
+    ...k,
+    zen: new THREE.Color(k.zen), hor: new THREE.Color(k.hor), sun: new THREE.Color(k.sun),
+    hs: new THREE.Color(k.hs), hg: new THREE.Color(k.hg),
+  };
+}
+
+// Themes. "cycle" runs the clock through KEYS above; every other theme holds one
+// look, and one hour for the clock and the height of the sun, for as long as it
+// is selected.
+//   zen / hor: sky at the top and at the horizon (the fog takes the horizon colour)
+//   sun, sunI: direct light; hs / hg / hi: light from the sky and off the ground
+//   night: 0..1, how much the neon and street lights take over
+//   fog: density; lit: share of windows with a light on
+export const THEMES = {
+  cycle: { name: 'Day & night' },
+  cyberpunk: { name: 'Cyberpunk', hour: 21, look: look({ ...NIGHT, lit: 0.58 }) },
+  mist: { name: 'Mist', hour: 13, look: look({ ...DAY, lit: 0.12 }) },
+  dark: {
+    name: 'Dark', hour: 2,
+    look: look({ zen: 0x020308, hor: 0x0b1020, sun: 0x5a78c8, sunI: 0.22, hs: 0x262e4c, hg: 0x0c0a14, hi: 1.25, night: 1, fog: 0.0034, lit: 0.34 }),
+  },
+  sunny: {
+    name: 'Sunny', hour: 11,
+    look: look({ zen: 0x2460b8, hor: 0xa6ceec, sun: 0xffe4b4, sunI: 3.5, hs: 0xc2daf4, hg: 0x7a6e58, hi: 2.3, night: 0, fog: 0.003, lit: 0.05 }),
+  },
+  sunset: {
+    name: 'Sunset', hour: 18.1,
+    look: look({ zen: 0x2b2f5e, hor: 0xee8a4c, sun: 0xff8648, sunI: 2.1, hs: 0x9a86a8, hg: 0x5c3c3a, hi: 1.9, night: 0.32, fog: 0.0038, lit: 0.32 }),
+  },
+};
+
+const COLOURS = ['zen', 'hor', 'sun', 'hs', 'hg'], NUMBERS = ['sunI', 'hi', 'night', 'fog', 'lit'];
+const blank = () => ({ ...look({ zen: 0, hor: 0, sun: 0, hs: 0, hg: 0 }), sunI: 0, hi: 0, night: 0, fog: 0, lit: 0, sunPos: new THREE.Vector3() });
+// out = a + (b - a) * t for every part of a look.
+function mixLook(out, a, b, t) {
+  for (const k of COLOURS) out[k].lerpColors(a[k], b[k], t);
+  for (const k of NUMBERS) out[k] = a[k] + (b[k] - a[k]) * t;
+  if (a.sunPos && b.sunPos) out.sunPos.lerpVectors(a.sunPos, b.sunPos, t);
+  return out;
+}
 
 export class Sky {
-  constructor(scene) {
-    this.hour = 19.3;
+  constructor(scene, theme = 'cycle') {
+    this.theme = THEMES[theme] ? theme : 'cycle';
+    this.hour = THEMES[this.theme].hour ?? 19.3;
     this.night = 1;
+    // now = what is on screen; it moves from `from` to `goal` over a few
+    // seconds after the theme changes, and simply is `goal` otherwise.
+    this.now = blank(); this.from = blank(); this.goal = blank();
+    this.blend = 1;
     this.fog = new THREE.FogExp2(0x1c1238, 0.004);
     scene.fog = this.fog;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1);
@@ -51,42 +96,67 @@ export class Sky {
     this.apply();
   }
 
-  // Game hours advance slowly, and slower still at night so it lingers.
+  get fixed() { return this.theme !== 'cycle'; }
+
+  // Switch theme; the look eases across rather than snapping. A fixed theme
+  // sets the clock to its own hour, and "cycle" carries on from there.
+  setTheme(id) {
+    if (!THEMES[id] || id === this.theme) return this.theme;
+    mixLook(this.from, this.now, this.now, 0);
+    this.blend = 0;
+    this.theme = id;
+    if (THEMES[id].hour !== undefined) this.hour = THEMES[id].hour;
+    return id;
+  }
+
+  // In the day & night theme game hours advance slowly, and slower still at
+  // night so it lingers. In the others time stands still.
   update(dt, camera, fast) {
-    const rate = fast ? 2.0 : 0.028 * (1 - 0.62 * this.night);
-    this.hour = (this.hour + dt * rate) % 24;
+    if (!this.fixed) {
+      const rate = fast ? 2.0 : 0.028 * (1 - 0.62 * this.night);
+      this.hour = (this.hour + dt * rate) % 24;
+    }
+    this.blend = Math.min(1, this.blend + dt / 2.5);
     this.apply();
     this.dome.position.copy(camera.position);
   }
 
-  apply() {
+  // The look the clock asks for at this.hour, written into out.
+  cycleLook(out) {
     const h = this.hour;
     let i = 0;
     while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
     const a = KEYS[i], b = KEYS[i + 1];
-    let t = (h - a.h) / (b.h - a.h);
-    t = t * t * (3 - 2 * t);
-    const L = (k) => a[k] + (b[k] - a[k]) * t;
-    this.night = L('night');
-    this.domeU.uZen.value.lerpColors(a.zen, b.zen, t);
-    this.domeU.uHor.value.lerpColors(a.hor, b.hor, t);
-    this.fog.color.copy(this.domeU.uHor.value);
-    this.fog.density = L('fog');
-    this.hemi.color.lerpColors(a.hs, b.hs, t);
-    this.hemi.groundColor.lerpColors(a.hg, b.hg, t);
-    this.hemi.intensity = L('hi');
-    this.sun.color.lerpColors(a.sun, b.sun, t);
-    this.sun.intensity = L('sunI');
+    const t = (h - a.h) / (b.h - a.h);
+    return mixLook(out, a, b, t * t * (3 - 2 * t));
+  }
+
+  apply() {
+    const g = this.goal, fixed = THEMES[this.theme].look;
+    if (fixed) mixLook(g, fixed, fixed, 0); else this.cycleLook(g);
     // Sun by day, a dim moon from the opposite side by night.
-    const ang = ((h - 6) / 12) * Math.PI;
+    const ang = ((this.hour - 6) / 12) * Math.PI;
     const day = Math.sin(ang) > 0;
     const el = Math.max(0.25, Math.abs(Math.sin(ang)));
     const az = day ? Math.cos(ang) : -Math.cos(ang);
-    this.sun.position.set(az * 100, el * 100, 40);
-    U.uNight.value = this.night;
-    U.uLit.value = L('lit');
-    U.uSkyRefl.value.copy(this.domeU.uHor.value).multiplyScalar(1.0 + this.night * 1.2);
-    U.uGlowGain.value = 0.75 + 0.25 * this.night;
+    g.sunPos.set(az * 100, el * 100, 40);
+
+    const k = this.blend, n = mixLook(this.now, this.from, g, k * k * (3 - 2 * k));
+    this.night = n.night;
+    this.domeU.uZen.value.copy(n.zen);
+    this.domeU.uHor.value.copy(n.hor);
+    this.fog.color.copy(n.hor);
+    this.fog.density = n.fog;
+    this.hemi.color.copy(n.hs);
+    this.hemi.groundColor.copy(n.hg);
+    this.hemi.intensity = n.hi;
+    this.sun.color.copy(n.sun);
+    this.sun.intensity = n.sunI;
+    this.sun.position.copy(n.sunPos);
+    U.uNight.value = n.night;
+    U.uLit.value = n.lit;
+    U.uSkyRefl.value.copy(n.hor).multiplyScalar(1.0 + n.night * 1.2);
+    U.uGlowGain.value = 0.75 + 0.25 * n.night;
   }
 
   clock() {

@@ -19,6 +19,9 @@ site to `dist/`.
 ## The island
 
 The city is one fixed island, 24 x 24 blocks, the same every time. Press `M` for the map.
+Click any block on it, or a landmark or district in its list, to travel straight there
+(on foot if you are walking, in the car if you are flying). `G` shows or hides a small
+minimap in the top-right corner; it is off to begin with.
 
 | District | What it is |
 | --- | --- |
@@ -55,14 +58,27 @@ bay the car is pushed back toward the island.
 | Cruise along the street | C |
 | Step out | E (when landed: street, rooftop or terrace) |
 
+Themes: `L` switches the look of the sky and light: Day & night (the clock runs, neon
+nights and misty days), Cyberpunk, Mist, Dark, Sunny and Sunset. In every theme but the
+first, time stands still. Rain is separate: any theme can be wet or dry, and the puddles dry up a few seconds after the rain stops.
+
 Any time: `V` switches speed (slow / normal / fast) for whichever you are doing, walking
-or flying; `M` map of the island, hold `T` to let time pass, `H` hide the display, `Esc` pause and `Esc` again (or a click) to continue.
+or flying; `M` map of the island, hold `T` to let time pass (day & night theme only), `H` hide the display, `Esc` pause and `Esc` again (or a click) to continue.
 
 Rain: `R` switches the rainfall on or off (the streaks and their sound).
 
 Sound: `1` / `2` music quieter / louder, `N` mute music; `3` / `4` rain sound quieter /
 louder; `0` everything off. The pause screen has the same controls as sliders and
 buttons, and the settings are remembered.
+
+## Deploy
+
+`Dockerfile` builds the site and serves it with nginx on port 8080, so it runs
+anywhere a container does:
+
+```sh
+docker build -t drizzle . && docker run --rm -p 8080:8080 drizzle
+```
 
 ## How it is put together
 
@@ -73,7 +89,7 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/map.js` | The island: one letter per block, district names, landmark positions |
 | `src/city.js` | Builds each block in the style of its district, streams blocks in around you, answers collision queries |
 | `src/landmarks.js`, `src/boats.js` | The moving parts: lighthouse beam, ferris wheel, boats circling the island |
-| `src/mapview.js` | The map screen |
+| `src/mapview.js` | The map screen (click to travel) and the minimap |
 | `src/materials.js` | Shaders for windows, wet streets and neon; draws the pixel-art sign atlas |
 | `src/geo.js` | Builds box geometry for the three kinds of mesh: lit, glowing, ground light pools |
 | `src/sky.js` | Day/night cycle: sky, fog, light and how many windows are lit |
@@ -88,5 +104,5 @@ Things to tweak first: the layout and the place names in `src/map.js` (redraw th
 of letters to reshape the island; rename anything in the two tables below it);
 the `STYLE` table in `src/city.js` for how each district looks; `WORLD_SEED`, street
 width and view distance in `src/config.js`;
-the hour-by-hour look in the `KEYS` table in `src/sky.js`; sign words and colours at the
+the hour-by-hour look in the `KEYS` table and the `THEMES` table in `src/sky.js`; sign words and colours at the
 bottom of `src/materials.js`.
