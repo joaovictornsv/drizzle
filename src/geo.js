@@ -103,6 +103,9 @@ export class SolidBuilder {
     if (o.bottom) this.face(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, col, 0.6, 0.6, 1, 1, seed, 0, tint);
   }
 
+  // Nothing was added, or it is not wanted: hand the lists back.
+  drop() { spare.push(this.p, this.n, this.c, this.u, this.d); this.p = this.n = this.c = this.u = this.d = null; }
+
   // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
@@ -117,7 +120,7 @@ export class SolidBuilder {
 }
 
 // Unlit emissive geometry: sign quads (atlas UVs) and plain glowing boxes.
-// aFx: 0 steady, (0,1) neon flicker, >= 2 slow blink.
+// aFx: 0 steady, (0,1) neon flicker, >= 2 slow blink, -1 painted (follows the daylight, does not glow).
 export class GlowBuilder {
   constructor(whiteUv) {
     this.p = floats(); this.c = floats(); this.u = floats(); this.f = floats(); this.v = 0;
@@ -162,6 +165,8 @@ export class GlowBuilder {
     this.flat(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, col, fx);
   }
 
+  drop() { spare.push(this.p, this.c, this.u, this.f); this.p = this.c = this.u = this.f = null; }
+
   // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
@@ -196,6 +201,16 @@ export class DecalBuilder {
     this.v += 4;
   }
 
+  // A whole pool on ground that is not level: its four corners, going round.
+  quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, col) {
+    corners(this.p, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    uvs(this.u, 0, 1, 1, 1, 1, 0, 0, 0);
+    each(this.c, col[0], col[1], col[2]);
+    this.v += 4;
+  }
+
+  drop() { spare.push(this.p, this.c, this.u); this.p = this.c = this.u = null; }
+
   // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
@@ -214,4 +229,26 @@ export function lin(hex) {
 
 export function scale(c, k) {
   return [c[0] * k, c[1] * k, c[2] * k];
+}
+
+// The lighthouse beam: two opposite shafts of light, each a pair of crossed
+// quads that fade to nothing at the far end.
+export function buildBeam() {
+  const p = [], c = [], idx = [];
+  const r0 = 2.6, r1 = 300, near = [0.3, 0.27, 0.19];
+  for (const dir of [1, -1]) {
+    for (const [wy, wz] of [[0, 1], [1, 0]]) {
+      // Half-widths: narrow at the lamp, wide where it dies out.
+      const a = 0.8, b = wz ? 9 : 4;
+      const v = p.length / 3;
+      p.push(dir * r0, -wy * a, -wz * a, dir * r0, wy * a, wz * a, dir * r1, wy * b, wz * b, dir * r1, -wy * b, -wz * b);
+      c.push(...near, ...near, 0, 0, 0, 0, 0, 0);
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  g.setIndex(idx);
+  return g;
 }

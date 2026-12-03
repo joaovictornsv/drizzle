@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { isLand } from './map.js';
 
 const RADIUS = 0.4, HEIGHT = 1.75, EYE = 1.62;
 
@@ -37,10 +36,11 @@ export class Player {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     city.collideWalker(this.pos, RADIUS, HEIGHT);
-    // No swimming: slide along the shore instead of stepping off it.
-    if (!isLand(this.pos.x, this.pos.z)) {
-      if (isLand(this.pos.x, pz)) { this.pos.z = pz; this.vel.z = 0; }
-      else if (isLand(px, this.pos.z)) { this.pos.x = px; this.vel.x = 0; }
+    // No swimming, and no walking up a cliff: slide along the edge instead of stepping off it.
+    const ok = (x, z) => city.walkable(x, z, px, pz, this.pos.y);
+    if (!ok(this.pos.x, this.pos.z)) {
+      if (ok(this.pos.x, pz)) { this.pos.z = pz; this.vel.z = 0; }
+      else if (ok(px, this.pos.z)) { this.pos.x = px; this.vel.x = 0; }
       else { this.pos.x = px; this.pos.z = pz; this.vel.x = 0; this.vel.z = 0; }
     }
 

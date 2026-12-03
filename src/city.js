@@ -3,7 +3,7 @@ import { CELL, HS, SLAB_H, VIEW_R, WORLD_SEED, WATER_Y } from './config.js';
 import { hash2i, makeRng } from './rng.js';
 import { SolidBuilder, GlowBuilder, DecalBuilder, lin, scale } from './geo.js';
 import { SIGN_H, SIGN_V, WHITE_UV } from './materials.js';
-import { cell, cellAt, coreDepth, landmarkAt, DISTRICTS } from './map.js';
+import { cell, cellAt, coreDepth, isLand, landmarkAt, DISTRICTS } from './map.js';
 
 const B0 = HS, B1 = CELL - HS; // block extent inside a chunk (local coords)
 
@@ -912,6 +912,11 @@ export class City {
       this.scene.add(ch.group);
     }
   }
+
+  isLand(x, z) { return isLand(x, z); }
+
+  // May a walker step to (x, z)? Anywhere on the island; the sea is the only edge.
+  walkable(x, z) { return isLand(x, z); }
 
   // Buildings never reach into the street, so a point only needs its own chunk.
   boxesAt(x, z) {

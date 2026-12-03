@@ -4,6 +4,12 @@ A quiet cyberpunk island city in the rain. Walk the streets in first person, or 
 the hover car up between the towers and out over the bay. There is nothing to win; it
 is a place to look at.
 
+There are two maps. The Island is the neon city the game began with. The Village is a
+fishing village of pastel houses on a hillside above a small harbour, with a seaplane
+in place of the hover car. Choose between them under Settings on the title screen
+(or with `?map=island` or `?map=village` in the address); the choice is remembered.
+Only the chosen map is loaded.
+
 "Drizzle" is a working title: change it in `index.html`.
 
 ## Run
@@ -45,6 +51,41 @@ car in it, and after a moment they lift over and carry on.
 
 You cannot walk into the water or step out of the car over it, and far out over the
 bay the car is pushed back toward the island.
+
+## The village
+
+A harbour in a bay, the Old Town on the hill behind it, cliffs and a headland to the
+west, a beach to the east. Cobbled lanes run round the hill and five stairways climb
+it from the quay. It begins in the golden hour, on the quay.
+
+| District | What it is |
+| --- | --- |
+| The Harbour | The quay: fish market, café, bakery, nets drying, lobster pots, moored boats |
+| Old Town | Rows of houses round the hill, joined by stairways |
+| The Cliffs | The west headland; an earth path along the top to the lighthouse |
+| The Beach | Sand, huts and a boardwalk |
+| The Heights, Gull Bay | The open hillside above the town; the water |
+
+Four landmarks: Gull Point Light, the Long Pier, the Sailors' Chapel on its knoll and
+the Fish Market.
+
+Your seaplane is tied up at the end of the pier, and spares are moored round the bay.
+`W` and `S` set the power, which stays where you leave it; with enough speed, Space
+lifts it off the water. In the air Space climbs and Shift comes down, and with the
+power off it glides. It only comes down on water, and keeps itself clear of the land
+and the roofs. To step out (`E`), stop on the water within reach of the pier, the quay
+or a beach. `C` circles the bay by itself. Far out to sea the wind pushes it back.
+
+Fishing boats work in and out of the harbour, gulls follow them, people walk the quay
+and the lanes (with umbrellas when it rains), and the lighthouse turns its beam at
+night. The map (`M`), the minimap (`G`), travelling by map and routes work as on the
+island; a place here is any point you click. A walked route keeps to the lanes, the
+stairways and the pier. A flown one takes off by itself, passes over each stop and
+goes on circling the bay after the last, since a seaplane cannot stop in the air.
+
+The village has its own themes (Day & night, Golden hour, Sea fog, Night, Sunny,
+Sunset), its own music, and a third sound setting, the harbour: waves, gulls, ropes
+creaking and the chapel bell (`5` / `6` quieter / louder). Rain greys its sky.
 
 ## Routes
 
@@ -121,6 +162,7 @@ whether a change made things faster or slower:
 ```sh
 npm run perf                      # frame times, working tree
 npm run perf -- frames --ref=HEAD # the same for the last commit
+npm run perf -- --map=village     # the village instead of the island
 npm run perf -- --help            # everything else
 ```
 
@@ -132,8 +174,14 @@ numbers; Claude Code picks it up as the `perf-check` skill.
 
 Everything is generated in code: there are no models, textures or audio files.
 
+`src/main.js` loads one map and talks to it through the object its `makeWorld` returns:
+the ground and buildings, the vehicle, the chart, the route finder, its sky, words and
+sound. `src/island.js` is that object for the island and `src/village/index.js` for the
+village. A third map is a third such file and an entry in `MAPS` in `src/main.js`.
+
 | File | What it does |
 | --- | --- |
+| `src/island.js` | The island as a map: puts the files below together for `main.js` |
 | `src/map.js` | The island: one letter per block, district names, landmark positions |
 | `src/city.js` | Builds each block in the style of its district, streams blocks in around you, answers collision queries |
 | `src/landmarks.js`, `src/boats.js` | The moving parts: lighthouse beam, ferris wheel, boats circling the island |
@@ -147,10 +195,23 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/parked.js` | Spare cars parked around the island |
 | `src/traffic.js`, `src/peds.js` | Sky-lane traffic, airships, pedestrians |
 | `src/roads.js` | The cars and trucks that drive the streets |
-| `src/audio.js` | Rain and the generative music (Web Audio) |
+| `src/audio.js` | Rain and the generative music (Web Audio); a map may bring its own tune and one more bed of sound |
 | `src/post.js` | From the scene to the screen: bloom, tone mapping and the lens (fringing, vignette, grain) |
-| `src/main.js` | Renderer, HUD and the game loop |
+| `src/main.js` | Picks the map; renderer, HUD and the game loop |
 | `tools/perf.mjs` | Performance checks, run in headless Chrome (not part of the game) |
+
+| File (the village) | What it does |
+| --- | --- |
+| `src/village/index.js` | The village as a map: its sky and themes, the sea, and everything below put together |
+| `src/village/land.js` | The shore, the height of the ground at every point, the lanes, districts and landmarks |
+| `src/village/town.js` | Lays the town out once: houses, quay, pier, breakwater, market, chapel, lighthouse, and what stops you |
+| `src/village/build.js` | Builds each block (ground, then what stands on it), streams blocks in, answers collision queries, paints the lanes |
+| `src/village/kit.js`, `src/village/signs.js` | Shapes the houses are made of (roofs, awnings, trees, lamps); shop signs |
+| `src/village/plane.js` | The seaplane and the spares at their moorings |
+| `src/village/life.js` | Boats, gulls, people, cats, the lighthouse beam |
+| `src/village/chart.js` | The map screen and the minimap |
+| `src/village/tour.js` | Routes: the way along the lanes, taking off and flying the stops |
+| `src/village/sound.js` | The village's tune and the harbour's sounds |
 
 Things to tweak first: the layout and the place names in `src/map.js` (redraw the grid
 of letters to reshape the island; rename anything in the two tables below it);

@@ -18,8 +18,10 @@ const KEYS = [
 ].map(look);
 
 // A look ready for blending: colours as THREE.Color.
-function look(k) {
+//   disc: how strongly the sun shows in the sky; glint: how strongly it glitters on water
+export function look(k) {
   return {
+    disc: 0, glint: 0,
     ...k,
     zen: new THREE.Color(k.zen), hor: new THREE.Color(k.hor), sun: new THREE.Color(k.sun),
     hs: new THREE.Color(k.hs), hg: new THREE.Color(k.hg),
@@ -51,8 +53,8 @@ export const THEMES = {
   },
 };
 
-const COLOURS = ['zen', 'hor', 'sun', 'hs', 'hg'], NUMBERS = ['sunI', 'hi', 'night', 'fog', 'lit'];
-const blank = () => ({ ...look({ zen: 0, hor: 0, sun: 0, hs: 0, hg: 0 }), sunI: 0, hi: 0, night: 0, fog: 0, lit: 0, sunPos: new THREE.Vector3() });
+const COLOURS = ['zen', 'hor', 'sun', 'hs', 'hg'], NUMBERS = ['sunI', 'hi', 'night', 'fog', 'lit', 'disc', 'glint'];
+const blank = () => ({ ...look({ zen: 0, hor: 0, sun: 0, hs: 0, hg: 0 }), sunI: 0, hi: 0, night: 0, fog: 0, lit: 0, disc: 0, glint: 0, sunPos: new THREE.Vector3() });
 // out = a + (b - a) * t for every part of a look.
 function mixLook(out, a, b, t) {
   for (const k of COLOURS) out[k].lerpColors(a[k], b[k], t);
@@ -61,11 +63,24 @@ function mixLook(out, a, b, t) {
   return out;
 }
 
+// The island's sky. Another map hands Sky its own, in the same shape:
+//   themes, keys: as THEMES and KEYS above; theme: the one to fall back on
+//   sunZ: how far south the sun stands; minEl: how low it may sink (0..1)
+//   gain(night): brightness of lamps and signs; swell: how much the fog thickens and thins by itself
+//   refl: how strongly wet ground, glass and water mirror the sky
+//   cloud: how far rain closes the sky in (0: rain falls from the sky as it is; 1: all grey)
+const ISLAND = { themes: THEMES, keys: KEYS, theme: 'cycle', sunZ: 40, minEl: 0.25, gain: (night) => 0.75 + 0.25 * night, swell: 0, refl: 1, cloud: 0 };
+const _zen = new THREE.Color(), _hor = new THREE.Color(), _grey = new THREE.Color();
+
 export class Sky {
-  constructor(scene, theme = 'cycle') {
-    this.theme = THEMES[theme] ? theme : 'cycle';
-    this.hour = THEMES[this.theme].hour ?? 19.3;
+  constructor(scene, theme, own = {}) {
+    Object.assign(this, ISLAND, own);
+    this.fallback = this.theme;
+    this.theme = this.themes[theme] ? theme : this.fallback;
+    this.hour = this.themes[this.theme].hour ?? 19.3;
     this.night = 1;
+    this.wet = 0; // how much it is raining, 0 to 1: set from outside
+    this.t = 0;
     // now = what is on screen; it moves from `from` to `goal` over a few
     // seconds after the theme changes, and simply is `goal` otherwise.
     this.now = blank(); this.from = blank(); this.goal = blank();
@@ -76,17 +91,21 @@ export class Sky {
     this.sun = new THREE.DirectionalLight(0xffffff, 1);
     scene.add(this.hemi, this.sun, this.sun.target);
 
-    this.domeU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() } };
+    this.domeU = { uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(0, 0, 0) } };
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 24, 12),
       new THREE.ShaderMaterial({
         uniforms: this.domeU,
         side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
         vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; varying vec3 vDir;
+        fragmentShader: `uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uSunDir; uniform vec3 uSunCol; varying vec3 vDir;
           void main(){
-            float t = smoothstep(0.0, 0.6, normalize(vDir).y);
-            gl_FragColor = vec4(mix(uHor, uZen, t), 1.0);
+            vec3 d = normalize(vDir);
+            float t = smoothstep(0.0, 0.6, d.y);
+            // The sun, where a map shows one: a disc, and its glow spreading along the horizon.
+            float s = max(dot(d, uSunDir), 0.0);
+            float sun = pow(s, 6.0) * 0.3 + pow(s, 48.0) * 0.5 + smoothstep(0.9992, 0.9996, s) * 7.0;
+            gl_FragColor = vec4(mix(uHor, uZen, t) + uSunCol * sun, 1.0);
           }`,
       }),
     );
@@ -101,11 +120,11 @@ export class Sky {
   // Switch theme; the look eases across rather than snapping. A fixed theme
   // sets the clock to its own hour, and "cycle" carries on from there.
   setTheme(id) {
-    if (!THEMES[id] || id === this.theme) return this.theme;
+    if (!this.themes[id] || id === this.theme) return this.theme;
     mixLook(this.from, this.now, this.now, 0);
     this.blend = 0;
     this.theme = id;
-    if (THEMES[id].hour !== undefined) this.hour = THEMES[id].hour;
+    if (this.themes[id].hour !== undefined) this.hour = this.themes[id].hour;
     return id;
   }
 
@@ -117,13 +136,14 @@ export class Sky {
       this.hour = (this.hour + dt * rate) % 24;
     }
     this.blend = Math.min(1, this.blend + dt / 2.5);
+    this.t += dt;
     this.apply();
     this.dome.position.copy(camera.position);
   }
 
   // The look the clock asks for at this.hour, written into out.
   cycleLook(out) {
-    const h = this.hour;
+    const h = this.hour, KEYS = this.keys;
     let i = 0;
     while (i < KEYS.length - 2 && KEYS[i + 1].h <= h) i++;
     const a = KEYS[i], b = KEYS[i + 1];
@@ -132,31 +152,46 @@ export class Sky {
   }
 
   apply() {
-    const g = this.goal, fixed = THEMES[this.theme].look;
+    const g = this.goal, fixed = this.themes[this.theme].look;
     if (fixed) mixLook(g, fixed, fixed, 0); else this.cycleLook(g);
     // Sun by day, a dim moon from the opposite side by night.
     const ang = ((this.hour - 6) / 12) * Math.PI;
     const day = Math.sin(ang) > 0;
-    const el = Math.max(0.25, Math.abs(Math.sin(ang)));
+    const el = Math.max(this.minEl, Math.abs(Math.sin(ang)));
     const az = day ? Math.cos(ang) : -Math.cos(ang);
-    g.sunPos.set(az * 100, el * 100, 40);
+    g.sunPos.set(az * 100, el * 100, this.sunZ);
 
     const k = this.blend, n = mixLook(this.now, this.from, g, k * k * (3 - 2 * k));
     this.night = n.night;
-    this.domeU.uZen.value.copy(n.zen);
-    this.domeU.uHor.value.copy(n.hor);
-    this.fog.color.copy(n.hor);
-    this.fog.density = n.fog;
+    // Rain closes the sky in, where the map asks for it: grey from the horizon up, the sun
+    // dimmed and its disc gone, the air thicker.
+    const zen = _zen.copy(n.zen), hor = _hor.copy(n.hor), c = this.cloud * this.wet;
+    let sunI = n.sunI, disc = n.disc, glint = n.glint, fog = n.fog;
+    if (c > 0) {
+      const g = 0.3 * hor.r + 0.59 * hor.g + 0.11 * hor.b;
+      zen.lerp(_grey.setRGB(g * 0.5, g * 0.54, g * 0.6), c);
+      hor.lerp(_grey.setRGB(g * 0.86, g * 0.9, g * 0.95), c);
+      sunI *= 1 - 0.6 * c; disc *= 1 - c; glint *= 1 - 0.85 * c; fog *= 1 + 0.45 * c;
+    }
+    this.domeU.uZen.value.copy(zen);
+    this.domeU.uHor.value.copy(hor);
+    this.fog.color.copy(hor);
+    this.fog.density = fog * (1 + this.swell * Math.sin(this.t * 0.045));
     this.hemi.color.copy(n.hs);
     this.hemi.groundColor.copy(n.hg);
     this.hemi.intensity = n.hi;
     this.sun.color.copy(n.sun);
-    this.sun.intensity = n.sunI;
+    this.sun.intensity = sunI;
     this.sun.position.copy(n.sunPos);
     U.uNight.value = n.night;
     U.uLit.value = n.lit;
-    U.uSkyRefl.value.copy(n.hor).multiplyScalar(1.0 + n.night * 1.2);
-    U.uGlowGain.value = 0.75 + 0.25 * n.night;
+    U.uSkyRefl.value.copy(hor).multiplyScalar((1.0 + n.night * 1.2) * this.refl);
+    U.uGlowGain.value = this.gain(n.night);
+    U.uPaint.value = 1 - 0.8 * n.night;
+    U.uSunDir.value.copy(n.sunPos).normalize();
+    U.uGlint.value.copy(n.sun).multiplyScalar(glint);
+    this.domeU.uSunDir.value.copy(U.uSunDir.value);
+    this.domeU.uSunCol.value.copy(n.sun).multiplyScalar(disc);
   }
 
   clock() {

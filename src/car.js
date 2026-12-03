@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { CELL, MAX_ALT, SEA_LIMIT } from './config.js';
-import { isLand } from './map.js';
 import { SolidBuilder, GlowBuilder, lin, scale } from './geo.js';
 import { WHITE_UV } from './materials.js';
 
@@ -161,7 +160,7 @@ export class Car {
   // Close enough to a surface, and slow enough, to step out.
   canExit(city) {
     const gap = this.pos.y - this.r - city.surfaceAt(this.pos.x, this.pos.z, this.pos.y);
-    return isLand(this.pos.x, this.pos.z) && (this.grounded || gap < 1.3) && this.speed < 7;
+    return city.isLand(this.pos.x, this.pos.z) && (this.grounded || gap < 1.3) && this.speed < 7;
   }
 
   // Somewhere beside the car a person could stand, or null.
@@ -171,7 +170,7 @@ export class Car {
     for (const [side, back] of tries) {
       const x = this.pos.x + cos * side + sin * back, z = this.pos.z - sin * side + cos * back;
       const y = city.surfaceAt(x, z, this.pos.y);
-      if (isLand(x, z) && Math.abs(y - (this.pos.y - this.r)) < 2.2 && !city.inside(x, y + 1, z)) return new THREE.Vector3(x, y, z);
+      if (city.isLand(x, z) && Math.abs(y - (this.pos.y - this.r)) < 2.2 && !city.inside(x, y + 1, z)) return new THREE.Vector3(x, y, z);
     }
     return null;
   }

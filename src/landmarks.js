@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANDMARKS } from './map.js';
 import { makeBeamMaterial } from './materials.js';
+import { buildBeam } from './geo.js';
 
 const TAU = Math.PI * 2;
 const spot = (id) => LANDMARKS.find((l) => l.id === id);
@@ -19,28 +20,6 @@ function box(w, h, d, col, m) {
 // Place something at radius r on a wheel that turns about the x axis.
 const _rot = new THREE.Matrix4(), _tr = new THREE.Matrix4();
 const onWheel = (angle, x, r) => new THREE.Matrix4().multiplyMatrices(_rot.makeRotationX(angle), _tr.makeTranslation(x, r, 0));
-
-// The lighthouse beam: two opposite shafts of light, each a pair of crossed
-// quads that fade to nothing at the far end.
-function buildBeam() {
-  const p = [], c = [], idx = [];
-  const r0 = 2.6, r1 = 300, near = [0.3, 0.27, 0.19];
-  for (const dir of [1, -1]) {
-    for (const [wy, wz] of [[0, 1], [1, 0]]) {
-      // Half-widths: narrow at the lamp, wide where it dies out.
-      const a = 0.8, b = wz ? 9 : 4;
-      const v = p.length / 3;
-      p.push(dir * r0, -wy * a, -wz * a, dir * r0, wy * a, wz * a, dir * r1, wy * b, wz * b, dir * r1, -wy * b, -wz * b);
-      c.push(...near, ...near, 0, 0, 0, 0, 0, 0);
-      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  g.setIndex(idx);
-  return g;
-}
 
 const R = 30, HUB_Y = 38, SIDE = 1.3, CABINS = 12;
 const WHEEL_NEON = [[2.6, 0.35, 0.9], [0.25, 2.0, 2.4], [2.6, 1.9, 0.3]];

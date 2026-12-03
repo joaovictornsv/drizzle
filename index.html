@@ -81,6 +81,7 @@
   #legend ul i { border: 0; border-radius: 3px; width: 14px; height: 14px; justify-self: center; }
   #legend span { color: var(--ink); }
   #legend small { grid-column: 2; margin-top: -5px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; }
+  [hidden] { display: none !important; }
   .mapkey { margin: 16px 0 0; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); line-height: 1.9; }
   .mapkey b { font-weight: 400; margin-right: 4px; }
 
@@ -139,7 +140,7 @@
   <canvas id="mapc" aria-label="Map of the island"></canvas>
   <div>
     <div id="legend"></div>
-    <p class="mapkey"><b style="color: var(--cyan)">▲</b>you &nbsp; <b style="color: #ff9a3a">◆</b>your car &nbsp; <b style="color: #ff9a3a">●</b>parked cars<span id="map-tip"></span><kbd>M</kbd> or <kbd>Esc</kbd> close the map</p>
+    <p class="mapkey"><b style="color: var(--cyan)">▲</b>you &nbsp; <b style="color: #ff9a3a">◆</b><span id="key-yours">your car</span> &nbsp; <b style="color: #ff9a3a">●</b><span id="key-spares">parked cars</span><span id="map-tip"></span><kbd>M</kbd> or <kbd>Esc</kbd> close the map</p>
   </div>
   <div id="route">
     <h2>Route</h2>
@@ -157,21 +158,21 @@
 
 <div id="overlay">
   <h1>DRIZZLE</h1>
-  <p class="sub">a quiet island city in the rain</p>
-  <p class="go" id="go">loading the city…</p>
+  <p class="sub" id="sub">a quiet island city in the rain</p>
+  <p class="go" id="go">loading…</p>
   <div class="cols">
   <div class="keys">
     <h2>On foot</h2>
     <span>Move</span><kbd>W A S D</kbd>
     <span>Look</span><kbd>Mouse</kbd>
     <span>Run / jump</span><kbd>Shift / Space</kbd>
-    <span>Get in a car (yours or a parked one)</span><kbd>E</kbd>
+    <span id="k-enter">Get in a car (yours or a parked one)</span><kbd>E</kbd>
     <h2>Flying</h2>
-    <span>Thrust / turn</span><kbd>W S / A D</kbd>
-    <span>Up / down</span><kbd>Space / Shift</kbd>
+    <span id="k-thrust">Thrust / turn</span><kbd>W S / A D</kbd>
+    <span id="k-lift">Up / down</span><kbd>Space / Shift</kbd>
     <span>Look around</span><kbd>Mouse</kbd>
-    <span>Cruise along the street</span><kbd>C</kbd>
-    <span>Step out (when landed)</span><kbd>E</kbd>
+    <span id="k-cruise">Cruise along the street</span><kbd>C</kbd>
+    <span id="k-out">Step out (when landed)</span><kbd>E</kbd>
     <h2>Any time</h2>
     <span>Speed: slow / normal / fast</span><kbd>V</kbd>
     <span>Map (travel, or plan a route) / minimap</span><kbd>M / G</kbd>
@@ -179,12 +180,15 @@
     <span>Let time pass (day &amp; night theme)</span><kbd>hold T</kbd>
     <span>Music: quieter / louder / mute</span><kbd>1 / 2 / N</kbd>
     <span>Rain sound: quieter / louder</span><kbd>3 / 4</kbd>
+    <span class="bed" id="k-bed" hidden></span><kbd class="bed" hidden>5 / 6</kbd>
     <span>Rain on / off</span><kbd>R</kbd>
     <span>All sound off</span><kbd>0</kbd>
     <span>Hide the display</span><kbd>H</kbd>
   </div>
   <div class="sound" id="sound">
     <h2>Settings</h2>
+    <span id="lbl-map">Map</span>
+    <div class="seg wrap" id="opt-map" role="group" aria-labelledby="lbl-map"><button type="button" data-v="island">The Island</button><button type="button" data-v="village">The Village</button></div>
     <span>Rainfall</span>
     <span class="wide" id="rain-state"></span>
     <button type="button" id="tog-weather"></button>
@@ -196,6 +200,10 @@
     <input type="range" id="vol-rain" min="0" max="100" step="5">
     <output id="pct-rain" for="vol-rain"></output>
     <button type="button" id="tog-rain"></button>
+    <label for="vol-bed" class="bed" id="lbl-bed" hidden></label>
+    <input type="range" class="bed" id="vol-bed" min="0" max="100" step="5" hidden>
+    <output class="bed" id="pct-bed" for="vol-bed" hidden></output>
+    <button type="button" class="bed" id="tog-bed" hidden></button>
     <span id="lbl-theme" class="top">Theme</span>
     <div class="seg wrap" id="theme" role="group" aria-labelledby="lbl-theme"></div>
     <span id="lbl-mini">Minimap</span>

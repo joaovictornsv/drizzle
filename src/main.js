@@ -1,27 +1,23 @@
 import * as THREE from 'three';
-import { U, makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
-import { City } from './city.js';
-import { Sky, THEMES } from './sky.js';
+import { U } from './materials.js';
+import { Sky } from './sky.js';
 import { Rain } from './rain.js';
 import { Input } from './input.js';
 import { Player } from './player.js';
-import { Car } from './car.js';
-import { Traffic } from './traffic.js';
-import { Roads } from './roads.js';
-import { Peds } from './peds.js';
 import { AudioSys } from './audio.js';
-import { Landmarks } from './landmarks.js';
-import { Boats } from './boats.js';
-import { MapView, MiniMap } from './mapview.js';
-import { Parked } from './parked.js';
 import { Post } from './post.js';
-import { Tour, MAX_STOPS, stopName } from './tour.js';
-import { CELL } from './config.js';
-import { cell, landmarkAt, DISTRICTS } from './map.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
-const auto = new URLSearchParams(location.search).has('auto'); // run without pointer lock (testing)
+const query = new URLSearchParams(location.search);
+const auto = query.has('auto'); // run without pointer lock (testing)
+
+// Which map: the one in the address, else the one last chosen. Only that map's
+// code and models are loaded; changing map loads the page again.
+const MAPS = { island: () => import('./island.js'), village: () => import('./village/index.js') };
+let mapId = query.get('map');
+try { mapId = mapId || localStorage.getItem('drizzle.map'); } catch { /* ignore */ }
+if (!MAPS[mapId]) mapId = 'island';
 
 // The scene is drawn into post.js's own buffer, so the canvas needs no depth or antialiasing.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
@@ -32,27 +28,21 @@ let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 1600);
 
-const mats = { solid: makeSolidMaterial(), glow: makeGlowMaterial(makeSignAtlas()), decal: makeDecalMaterial() };
+// The map itself: its ground and buildings (city), the thing you fly (car), the
+// spares left about (parked), its chart, and everything that moves in it.
+const world = (await MAPS[mapId]()).makeWorld({ scene, $, pick: (place) => pickPlace(place) });
+const { city, car, parked, map, mini } = world;
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('drizzle.theme'); } catch { /* ignore */ }
-const sky = new Sky(scene, savedTheme || 'cycle');
-const city = new City(scene, mats);
+const sky = new Sky(scene, savedTheme, world.sky);
 const rain = new Rain(scene);
 const input = new Input(canvas);
 const player = new Player();
-const car = new Car(scene, mats);
-const traffic = new Traffic(scene, mats);
-const roads = new Roads(scene, traffic.body, traffic.lights);
-const peds = new Peds(scene);
-const audio = new AudioSys();
-const landmarks = new Landmarks(scene);
-const boats = new Boats(scene, mats);
-const map = new MapView($('map'), $('mapc'), $('legend'), $('map-tip'), pickPlace);
-const mini = new MiniMap($('mini'), map);
-const parked = new Parked(scene, mats);
+world.begin(player);
+const audio = new AudioSys(world.sound);
 
 // A little bounce light so nearby walls read while on foot.
-const lantern = new THREE.PointLight(0xffd2e4, 0, 24, 1.0);
+const lantern = new THREE.PointLight(world.lantern.color, 0, 24, 1.0);
 scene.add(lantern);
 
 const post = new Post(renderer);
@@ -79,18 +69,12 @@ function toast(text, sec = 3.5) {
 }
 
 // --- where am I ------------------------------------------------------------
-// The place under a point: a landmark's own block, otherwise its district.
-function placeAt(x, z) {
-  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
-  const d = DISTRICTS[cell(cx, cz)], lm = landmarkAt(cx, cz);
-  return lm ? { name: lm.name, note: d.name } : { name: d.name, note: d.note };
-}
 // The name is announced once you have been somewhere new for a moment, so
 // walking down a street between two districts does not flicker between them.
 let place = null, placeNext = null, placeHold = 0, bannerTimer = 0;
 const announced = new Map(); // name -> time last shown
 function trackPlace(dt) {
-  const p = placeAt(focus.x, focus.z);
+  const p = world.placeAt(focus.x, focus.z);
   if (place && p.name === place.name) { placeNext = null; return; }
   if (!placeNext || placeNext.name !== p.name) { placeNext = p; placeHold = 0; }
   placeHold += dt;
@@ -106,9 +90,10 @@ function trackPlace(dt) {
 }
 
 // The car a walker could get into from here: their own, or a spare at the kerb.
+const REACH = world.reach || 5; // metres
 function carInReach() {
   const d = player.pos.distanceTo(car.pos);
-  return parked.nearest(player.pos, Math.min(d, 5)) || (d < 5 ? car : null);
+  return parked.nearest(player.pos, Math.min(d, REACH)) || (d < REACH ? car : null);
 }
 
 function enterCar(target = car) {
@@ -120,7 +105,7 @@ function enterCar(target = car) {
   car.orbPitch = 0;
   car.orbIdle = 9;
   car.camFrac = 1;
-  toast('Space to lift off');
+  toast(world.words.enter);
 }
 
 function exitCar() {
@@ -186,37 +171,59 @@ $('opt-mini').addEventListener('click', (e) => { if (e.target.dataset.v) setMini
 }
 
 // --- theme: the look of the sky and the light ------------------------------
-const THEME_IDS = Object.keys(THEMES);
-function setTheme(id) {
+// Each map has its own list. The choice is kept, and goes with you to another
+// map if that map has a theme of the same kind.
+const THEMES = sky.themes, THEME_IDS = Object.keys(THEMES);
+function setTheme(id, keep = true) {
   sky.setTheme(id);
-  try { localStorage.setItem('drizzle.theme', sky.theme); } catch { /* ignore */ }
+  if (keep) try { localStorage.setItem('drizzle.theme', sky.theme); } catch { /* ignore */ }
   for (const b of $('theme').children) b.setAttribute('aria-pressed', String(b.dataset.v === sky.theme));
   return THEMES[sky.theme].name;
 }
 $('theme').innerHTML = THEME_IDS.map((id) => `<button type="button" data-v="${id}">${THEMES[id].name}</button>`).join('');
 $('theme').addEventListener('click', (e) => { if (e.target.dataset.v) setTheme(e.target.dataset.v); });
-setTheme(sky.theme);
+setTheme(sky.theme, false);
 
 // --- sound panel (on the title / pause screen) -----------------------------
+// Music and rain, and the map's own bed of sound if it has one (its controls are hidden otherwise).
+const BEDS = [['music', 'music', 'Music'], ['rain', 'rain', 'Rain']]; // [setting, the id its controls end in, name]
+if (audio.bed) {
+  BEDS.push([audio.bed.kind, 'bed', audio.bed.name]);
+  for (const el of document.querySelectorAll('.bed')) el.hidden = false;
+  $('lbl-bed').textContent = `${audio.bed.name} sound`;
+  $('k-bed').textContent = `${audio.bed.name} sound: quieter / louder`;
+}
 function syncSound() {
-  for (const kind of ['music', 'rain']) {
-    $(`vol-${kind}`).value = Math.round(audio.vol[kind] * 100);
-    $(`pct-${kind}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
-    $(`tog-${kind}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
-    $(`tog-${kind}`).setAttribute('aria-pressed', String(!audio.on[kind]));
+  for (const [kind, id] of BEDS) {
+    $(`vol-${id}`).value = Math.round(audio.vol[kind] * 100);
+    $(`pct-${id}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
+    $(`tog-${id}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
+    $(`tog-${id}`).setAttribute('aria-pressed', String(!audio.on[kind]));
   }
 }
 // Clicks in the panel adjust sound; they must not start or resume the game.
 $('sound').addEventListener('click', (e) => e.stopPropagation());
-for (const kind of ['music', 'rain']) {
-  $(`vol-${kind}`).addEventListener('input', (e) => {
+for (const [kind, id] of BEDS) {
+  $(`vol-${id}`).addEventListener('input', (e) => {
     audio.start(); // so changes can be heard while paused
     audio.setVolume(kind, e.target.value / 100);
     syncSound();
   });
-  $(`tog-${kind}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
+  $(`tog-${id}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
 }
 syncSound();
+
+// --- which map ---------------------------------------------------------------
+// Choosing the other map loads the page again with it: only one is ever in memory.
+for (const b of $('opt-map').children) b.setAttribute('aria-pressed', String(b.dataset.v === mapId));
+$('opt-map').addEventListener('click', (e) => {
+  const id = e.target.dataset.v;
+  if (!id || id === mapId) return;
+  try { localStorage.setItem('drizzle.map', id); } catch { /* ignore */ }
+  if (query.has('map')) { query.set('map', id); location.search = query.toString(); } else location.reload();
+});
+// The words on the title screen and beside the map that are not the same on every map.
+for (const [id, text] of Object.entries(world.words.page || {})) $(id).textContent = text;
 
 // --- start / pause ---------------------------------------------------------
 // Paused is its own state rather than "pointer not captured": browsers refuse
@@ -233,7 +240,7 @@ function resume(viaEsc = false) {
   audio.start();
   const first = !started;
   started = true;
-  if (first) toast('The car is parked just ahead', 5);
+  if (first) toast(world.words.begin, 5);
   if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
 }
 
@@ -281,27 +288,16 @@ function cut(move) {
   }, 300);
 }
 
-// Travel: go straight to the street beside block (cx, cz). On foot you arrive
-// on foot; in the car you arrive in the car, at the height you were flying.
-// then() runs once you are there.
-function travelTo(cx, cz, then) {
-  if (travelling || (paused && !auto) || cell(cx, cz) === '~') return;
+// Travel: go straight to a place on the map. On foot you arrive on foot; flying
+// you arrive flying, at the height you were at. then() runs once you are there.
+// A place is whatever the map's chart hands over: main.js only passes it on.
+function travelTo(place, then) {
+  if (travelling || (paused && !auto)) return;
+  if (!world.reachable(place, mode)) { if (world.words.nowhere) toast(world.words.nowhere); return; }
   tour.stop();
   closeMap();
   cut(() => {
-    const z = cz * CELL + CELL / 2, lm = landmarkAt(cx, cz);
-    if (mode === 'walk') {
-      player.pos.set(cx * CELL + 2, 0, z);
-      player.vel.set(0, 0, 0);
-      player.onGround = true;
-      // Face a landmark; otherwise look up the street.
-      player.yaw = lm ? -Math.PI / 2 : 0;
-      player.pitch = lm ? 0.25 : 0;
-    } else {
-      car.pos.set(cx * CELL + 2.6, Math.max(car.pos.y, car.r), z);
-      car.vel.set(0, 0, 0);
-      car.yaw = 0; car.yawVel = 0; car.camYaw = 0; car.orbYaw = 0; car.autopilot = false;
-    }
+    world.arrive(place, mode, player);
     if (then) then();
   });
 }
@@ -310,16 +306,17 @@ function travelTo(cx, cz, then) {
 // A route is a list of places, planned on the map, that the game then walks or
 // flies through by itself (src/tour.js). It uses whatever you are doing when it
 // starts, and the pace, theme and weather that are set. Steering takes over again.
-const tour = new Tour(player, car, city, input, {
+const tour = world.tour(player, input, {
   say: (text) => toast(text, 4),
-  hop: (x, z) => cut(() => { player.pos.set(x, 0, z); player.vel.set(0, 0, 0); player.onGround = true; }),
-  busy: (x, z) => roads.coming(x, z),
+  hop: (x, z, y = 0) => cut(() => { player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.onGround = true; }),
 });
+const ROUTE_KEY = mapId === 'island' ? 'drizzle.route' : `drizzle.route.${mapId}`;
+const stopName = world.stopName, MAX_STOPS = world.maxStops;
 const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 {
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem('drizzle.route')) || {}; } catch { /* ignore */ }
-  for (const s of Array.isArray(saved.stops) ? saved.stops : []) if (Array.isArray(s)) tour.add(s[0], s[1]);
+  try { saved = JSON.parse(localStorage.getItem(ROUTE_KEY)) || {}; } catch { /* ignore */ }
+  for (const s of Array.isArray(saved.stops) ? saved.stops : []) if (Array.isArray(s)) tour.add(...s);
   tour.loop = saved.loop === true;
 }
 
@@ -331,14 +328,14 @@ function startRoute() {
   };
   map.setAdding(false);
   // With several stops the first is where it begins; with one, where you are.
-  if (tour.stops.length > 1) travelTo(tour.stops[0].cx, tour.stops[0].cz, go);
+  if (tour.stops.length > 1) travelTo(tour.stops[0], go);
   else { closeMap(); go(); }
 }
 
 // A place chosen on the map: somewhere to go now, or a stop for the route.
-function pickPlace(cx, cz) {
-  if (!map.adding) { travelTo(cx, cz); return; }
-  tour.add(cx, cz);
+function pickPlace(place) {
+  if (!map.adding) { travelTo(place); return; }
+  tour.add(...world.keep(place));
   syncRoute();
 }
 
@@ -351,7 +348,7 @@ function syncRoute() {
   const sig = JSON.stringify([tour.stops, tour.loop, tour.on, next, mode, map.adding]);
   if (sig === routeShown) return;
   routeShown = sig;
-  try { localStorage.setItem('drizzle.route', JSON.stringify({ stops: tour.stops.map((s) => [s.cx, s.cz]), loop: tour.loop })); } catch { /* ignore */ }
+  try { localStorage.setItem(ROUTE_KEY, JSON.stringify({ stops: tour.stops.map(world.keep), loop: tour.loop })); } catch { /* ignore */ }
   let say;
   if (tour.on) say = `${tour.kind === 'walk' ? 'Walking' : 'Flying'} to ${tour.next}. Steer to take over.`;
   else if (!n) say = 'Places to walk or fly through by itself. Choose "adds a stop", then click places.';
@@ -414,6 +411,8 @@ window.addEventListener('keydown', (e) => {
 
 // --- loop ------------------------------------------------------------------
 const prevCam = new THREE.Vector3(), camVel = new THREE.Vector3(), focus = new THREE.Vector3();
+const live = { focus, walker: null, night: 1, rain: 1, time: 0, inCar: false, hour: 0 }; // what the map's own life, and its sound, are told each frame
+let shot = null;
 let last = performance.now(), time = 0, hudClock = 0;
 let perfAcc = 0, perfN = 0, perfWait = 4;
 let wasAtSea = false;
@@ -436,7 +435,7 @@ function frame(now) {
         const target = carInReach();
         if (target) enterCar(target);
       } else if (car.canExit(city)) exitCar();
-      else toast('Land first: hold Shift to descend');
+      else toast(world.words.stuck);
     }
     if (input.hit('KeyC') && mode === 'drive') {
       tour.stop();
@@ -449,17 +448,18 @@ function frame(now) {
     if (input.hit('KeyT') && sky.fixed) toast('Time stands still in this theme. L changes theme', 3.5);
     if (input.hit('KeyV')) {
       const kind = mode === 'walk' ? 'walk' : 'car';
-      toast(`${kind === 'walk' ? 'Walking' : 'Car'}: ${PACE_NAMES[setPace(kind, (pace[kind] + 1) % 3)]}`, 2);
+      toast(`${kind === 'walk' ? 'Walking' : world.words.ride}: ${PACE_NAMES[setPace(kind, (pace[kind] + 1) % 3)]}`, 2);
     }
     if (input.hit('Digit0')) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 2);
     if (input.hit('KeyN')) { toast(audio.toggle('music') ? 'Music on' : 'Music off', 2); syncSound(); }
     if (input.hit('KeyR')) toast(setRain(!rain.enabled) ? 'Rain on' : 'Rain off', 2);
-    for (const [code, kind, step] of [['Digit1', 'music', -0.1], ['Digit2', 'music', 0.1], ['Digit3', 'rain', -0.1], ['Digit4', 'rain', 0.1]]) {
-      if (!input.hit(code)) continue;
+    BEDS.forEach(([kind, , name], i) => {
+      const step = input.hit(`Digit${2 * i + 1}`) ? -0.1 : input.hit(`Digit${2 * i + 2}`) ? 0.1 : 0;
+      if (!step) return;
       audio.setVolume(kind, Math.round((audio.vol[kind] + step) * 10) / 10);
-      toast(`${kind === 'music' ? 'Music' : 'Rain'} ${Math.round(audio.vol[kind] * 100)}%`, 1.5);
+      toast(`${name} ${Math.round(audio.vol[kind] * 100)}%`, 1.5);
       syncSound();
-    }
+    });
     if (input.hit('KeyH')) { hudHidden = !hudHidden; hud.classList.toggle('hidden', hudHidden); }
   }
 
@@ -475,11 +475,10 @@ function frame(now) {
   sky.update(dt, camera, active && input.down('KeyT'));
   if (mode === 'walk') player.update(dt, input, city);
   car.update(dt, input, city, time);
-  parked.update(focus);
-  if (mode === 'drive') { parked.pushCar(car.pos, car.vel); roads.pushCar(car.pos, car.vel); }
+  parked.update(focus, dt);
+  if (mode === 'drive') world.pushCar(car.pos, car.vel);
   if (mode === 'walk') {
-    parked.pushWalker(player.pos);
-    roads.pushWalker(player.pos);
+    world.pushWalker(player.pos);
     // Do not walk through the parked car.
     const dx = player.pos.x - car.pos.x, dz = player.pos.z - car.pos.z, d = Math.hypot(dx, dz);
     if (d < 1.9 && d > 0.001 && Math.abs(player.pos.y - (car.pos.y - car.r)) < 2.2) {
@@ -489,7 +488,12 @@ function frame(now) {
   }
 
   let fov = 72;
-  if (mode === 'walk') {
+  if (shot) {
+    // A fixed view, for pictures and measurements: see __g.view.
+    camera.position.copy(shot.pos);
+    camera.rotation.set(shot.pitch, shot.yaw, 0, 'YXZ');
+    focus.copy(shot.pos);
+  } else if (mode === 'walk') {
     player.applyCamera(camera);
     focus.copy(player.pos);
   } else {
@@ -500,23 +504,20 @@ function frame(now) {
   camera.updateProjectionMatrix();
   sky.dome.position.copy(camera.position);
   lantern.position.copy(camera.position);
-  lantern.intensity = mode === 'walk' ? 4 + 6 * sky.night : 0;
+  lantern.intensity = mode === 'walk' && !shot ? world.lantern.day + world.lantern.night * sky.night : 0;
 
   camVel.copy(camera.position).sub(prevCam).divideScalar(dt);
   if (camVel.lengthSq() > 200 * 200) camVel.set(0, 0, 0); // camera cut
   prevCam.copy(camera.position);
 
   city.update(focus.x, focus.z, city.queue.length > 20 ? 2 : 1);
-  const walker = mode === 'walk' ? player.pos : null;
-  traffic.update(dt, focus);
-  roads.update(dt, focus, walker, car.pos, parked.cars);
-  peds.update(dt, focus, walker, rain.fade);
-  landmarks.update(dt, sky.night);
-  boats.update(dt);
+  live.walker = mode === 'walk' ? player.pos : null;
+  live.night = sky.night; live.rain = rain.fade; live.time = time;
+  world.update(dt, live);
   if (active) trackPlace(dt);
   if (mode === 'drive' && car.atSea !== wasAtSea) {
     wasAtSea = car.atSea;
-    if (wasAtSea) toast('Only open water out here. The island is behind you', 6);
+    if (wasAtSea) toast(world.words.far, 6);
   }
   if (map.isOpen || mini.on) {
     const you = mode === 'walk' ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : { x: car.pos.x, z: car.pos.z, yaw: car.yaw };
@@ -529,7 +530,9 @@ function frame(now) {
   // Puddles and the wet sheen follow the rain, and dry out a few seconds after it stops.
   wet += (rain.fade - wet) * Math.min(1, dt * 0.5);
   U.uWet.value = wet;
-  audio.update({ inCar: mode === 'drive', rain: rain.amount });
+  sky.wet = wet;
+  live.inCar = mode === 'drive'; live.hour = sky.hour;
+  audio.update(live, rain.amount);
 
   // HUD
   hudClock -= dt;
@@ -542,8 +545,8 @@ function frame(now) {
       + (tour.on ? ` · route to ${tour.next}` : '');
     if (map.isOpen) syncRoute();
     let p = '';
-    if (mode === 'walk' && carInReach()) p = '<b>E</b>get in';
-    else if (mode === 'drive' && car.canExit(city) && car.speed < 2) p = '<b>E</b>step out';
+    if (mode === 'walk' && carInReach()) p = `<b>E</b>${world.words.get}`;
+    else if (mode === 'drive' && car.canExit(city) && car.speed < 2) p = `<b>E</b>${world.words.leave}`;
     const el = $('prompt');
     if (p) el.innerHTML = p;
     el.classList.toggle('on', !!p);
@@ -571,5 +574,16 @@ prevCam.copy(camera.position);
 post.compile(scene, camera);
 $('go').textContent = 'click to wander';
 if (auto) overlay.classList.add('off');
-window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, roads, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+window.__g = {
+  ...world.parts, world, scene, camera, renderer, post, city, sky, player, car, input, audio, rain, setRain, enterCar, exitCar, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach,
+  // Hold the camera at a point, looking along yaw and pitch; view() lets go of it.
+  view(x, y, z, yaw = 0, pitch = 0) { shot = x === undefined ? null : { pos: new THREE.Vector3(x, y, z), yaw, pitch }; },
+  // Be on foot at a point, whatever you were doing before.
+  stand(x, y, z, yaw = 0, pitch = 0) {
+    tour.stop();
+    if (mode === 'drive') { car.occupied = false; mode = 'walk'; }
+    player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.yaw = yaw; player.pitch = pitch; player.onGround = true;
+  },
+  get place() { return place; }, get mode() { return mode; }, get paused() { return paused; },
+};
 requestAnimationFrame(frame);

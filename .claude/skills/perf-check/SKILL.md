@@ -13,7 +13,12 @@ setup and can run while `npm run dev` is open.
 node tools/perf.mjs --help                  # every command and option
 node tools/perf.mjs                         # frames: the overall picture
 node tools/perf.mjs frames --ref=HEAD       # the same, for the last commit
+node tools/perf.mjs frames --map=village    # the village instead of the island
 ```
+
+Every command takes `--map=village`. Each map has its own views, scenes and default
+theme; a change to code both maps share (`src/main.js`, `src/materials.js`,
+`src/geo.js`, `src/sky.js`, `src/audio.js`, `src/post.js`) is checked on both.
 
 Needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`). A run takes
 10 to 80 seconds.
@@ -36,7 +41,8 @@ Needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`). A run take
 3. **Fix the largest thing first**, one change at a time, and measure after each.
 4. **Prove the picture and the city did not change**, unless they were meant to:
    - `hash` must print the same fingerprint before and after any change to how
-     blocks are built (`src/geo.js`, `src/city.js`, `src/map.js`).
+     blocks are built (`src/geo.js`, `src/city.js`, `src/map.js`; with `--map=village`,
+     `src/village/land.js`, `town.js`, `build.js`, `kit.js`).
    - `shots --out=<dir>` before and after, then look at the pairs. Rain is hidden in
      them because it is random. Also try `--theme=sunny`: it is the brightest theme
      and shows mistakes in tone mapping and bloom that the dark ones hide.
@@ -105,6 +111,19 @@ Keep these when changing nearby code; each was measured.
 - What is left of the GPU time is spread over the facade shader and 4x
   antialiasing. Both are quality trade-offs.
 
+- The village builds the heights of a block's ground when the block is first built, and
+  only that block's: the slope at a block's edge takes single samples from next door
+  (`edgeY` in `src/village/land.js`). Building the neighbours' heights too made the
+  first block of a new row cost 5 to 7 ms.
+- The village builds a block in steps and gives building about 2 ms a frame
+  (`start`, `step` and `Village.update` in `src/village/build.js`). A block of the Old
+  Town has twenty thousand corners and took 6 to 10 ms in one go; whole blocks a frame,
+  as the island does it, was a hitch every time the town came into view.
+- A block of open sea is told from nine points (`openSea`), not by working out its heights.
+- The village's sea is one sheet drawn after the land (`renderOrder`), so its shader
+  only runs where water shows. Lanes are painted on the ground by the ground's own
+  shader from one small texture, not laid on it as more geometry.
+
 ## Reference numbers
 
 Laptop with integrated Intel graphics, Chrome, 1920x993 at pixel ratio 1,
@@ -118,6 +137,18 @@ December 2026. Use them to judge whether a run looks sane, not as targets.
 | `gen` | 0.25 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn |
 | `hash` | `10a1530` (changes whenever the city is meant to change) |
+
+The village (`--map=village`), same machine. A new map is expected to measure about
+the same as the island.
+
+| Check | Result |
+| --- | --- |
+| `frames` street / lane / high | 14 to 19 ms a frame |
+| `frames` flight | 16 to 19 ms a frame; blocks built in 1.8 ms on average, under 4 ms at worst |
+| `gpu` street | 5.2 to 5.7 ms, measured in turn with the island's street at 5.6 |
+| `gen` | 0.12 ms a block |
+| `firstlook` | no frame over 35 ms on the first turn that the later turns do not also have |
+| `hash` | `576b13bb` |
 
 ## Adding to the tool
 
