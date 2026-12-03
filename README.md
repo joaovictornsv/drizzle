@@ -39,6 +39,10 @@ a district or landmark appears when you arrive.
 Spare cars are parked at the kerb about every three blocks (dots on the map). If you
 lose yours, take any of them; the one you leave stays where you left it.
 
+Most of the traffic flies, but a few cars and trucks keep to the streets. They drive on
+the right, take turns at the crossings and stop for you. Stay in their lane, or leave a
+car in it, and after a moment they lift over and carry on.
+
 You cannot walk into the water or step out of the car over it, and far out over the
 bay the car is pushed back toward the island.
 
@@ -55,7 +59,8 @@ a list of places to pass through:
 
 With several stops the first one is where the route begins, and you are taken there
 first. With a single stop you set off from where you are. On foot the route keeps to
-the streets. In the car it goes straight from stop to stop, about 55 m up (or as high
+the pavements, crosses the streets at the corners and lets traffic go by before it steps
+off the kerb. In the car it goes straight from stop to stop, about 55 m up (or as high
 as you were flying when it began), and climbs over whatever is in the way.
 
 It uses the settings that are already there: the walking pace or car speed (`V`), the
@@ -133,7 +138,7 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/city.js` | Builds each block in the style of its district, streams blocks in around you, answers collision queries |
 | `src/landmarks.js`, `src/boats.js` | The moving parts: lighthouse beam, ferris wheel, boats circling the island |
 | `src/mapview.js` | The map screen (click to travel, or to plan a route) and the minimap |
-| `src/tour.js` | Routes: finds the way along the streets, steers the walker and the car through the stops |
+| `src/tour.js` | Routes: finds the way along the pavements, steers the walker and the car through the stops |
 | `src/materials.js` | Shaders for windows, wet streets and neon; draws the pixel-art sign atlas |
 | `src/geo.js` | Builds box geometry for the three kinds of mesh: lit, glowing, ground light pools |
 | `src/sky.js` | Day/night cycle: sky, fog, light and how many windows are lit |
@@ -141,6 +146,7 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/player.js`, `src/car.js` | Walking and flying, and the chase camera |
 | `src/parked.js` | Spare cars parked around the island |
 | `src/traffic.js`, `src/peds.js` | Sky-lane traffic, airships, pedestrians |
+| `src/roads.js` | The cars and trucks that drive the streets |
 | `src/audio.js` | Rain and the generative music (Web Audio) |
 | `src/post.js` | From the scene to the screen: bloom, tone mapping and the lens (fringing, vignette, grain) |
 | `src/main.js` | Renderer, HUD and the game loop |

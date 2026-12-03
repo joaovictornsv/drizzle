@@ -41,6 +41,7 @@ export class Peds {
         bx: Math.floor(Math.random() * (2 * RANGE + 1)) - RANGE, bz: Math.floor(Math.random() * (2 * RANGE + 1)) - RANGE,
         t: Math.random() * 1000, dir: Math.random() < 0.5 ? -1 : 1, speed: 0.9 + Math.random() * 0.8,
         inset: 1.3 + Math.random() * 1.2, phase: Math.random() * 6.28, umbrella: Math.random() < 0.45,
+        aside: 0, // metres stepped toward the middle of the block, to let a walker by
       };
       this.peds.push(p);
       this.body.setColorAt(i, c.set(pick(CLOTHES)));
@@ -53,7 +54,8 @@ export class Peds {
     for (const m of this.meshes) m.instanceColor.needsUpdate = true;
   }
 
-  update(dt, focus) {
+  // walker: where someone on foot is, or null. People step aside for them.
+  update(dt, focus, walker) {
     const fcx = Math.floor(focus.x / CELL), fcz = Math.floor(focus.z / CELL);
     for (let i = 0; i < N; i++) {
       const p = this.peds[i];
@@ -81,6 +83,17 @@ export class Peds {
       else if (side === 1) { x = x0 + L; z = z0 + u; hx = 0; hz = 1; }
       else if (side === 2) { x = x0 + L - u; z = z0 + L; hx = -1; hz = 0; }
       else { x = x0; z = z0 + L - u; hx = 0; hz = -1; }
+      // Step aside for a walker coming along the same pavement: to whichever
+      // side leaves them the most room, staying on the pavement.
+      let aside = 0;
+      if (walker && Math.abs(walker.y - SLAB_H) < 1.5) {
+        const dx = walker.x - x, dz = walker.z - z, along = Math.abs(dx * hx + dz * hz), off = dz * hx - dx * hz;
+        if (along < 3 && Math.abs(off) < 0.9) {
+          aside = Math.max(0.45 - p.inset, Math.min(2.75 - p.inset, off - (off < 0 ? -0.9 : 0.9))) * Math.min(1, (3 - along) / 1.5);
+        }
+      }
+      p.aside += (aside - p.aside) * Math.min(1, dt * 6);
+      x -= hz * p.aside; z += hx * p.aside;
       const yaw = Math.atan2(-hx * p.dir, -hz * p.dir);
       const cyc = p.t * 2.4 + p.phase;
       const swing = Math.sin(cyc * 2.2) * 0.55;

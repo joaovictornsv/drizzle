@@ -43,7 +43,7 @@ function buildGeo(paint) {
 // The hover car. Collides as a sphere; the hull floats inside it.
 export class Car {
   constructor(scene, mats) {
-    this.pos = new THREE.Vector3(-3.2, 2, 31);
+    this.pos = new THREE.Vector3(-5.8, 2, 26); // at the kerb across the street
     this.vel = new THREE.Vector3();
     this.yaw = 0;
     this.yawVel = 0;

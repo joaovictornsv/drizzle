@@ -283,7 +283,7 @@ const PAGE_LIB = `window.__perf = {
 
 // Where to stand. Each is JavaScript run in the page.
 const VIEWS = {
-  street: '__perf.foot(3.5, 40, 0, 0)', // the spawn point, looking up the street
+  street: '__perf.foot(5.4, 40, 0, 0)', // the spawn point, looking up the street
   downtown: '__perf.foot(82, -200, -Math.PI / 2, 0.25)', // at the foot of Drizzle Tower, looking up
   skyline: '__perf.car(3, 260, 300, 0)', // hovering high over the centre
   harbour: '__perf.foot(-880, -100, Math.PI / 2, 0.1)', // on the quay by the lighthouse

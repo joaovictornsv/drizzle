@@ -8,7 +8,7 @@ const WRAP = VIEW_R * CELL * 0.92;
 const LANE = 3.2;
 // Lanes along x and along z use different heights, so they never cross.
 const LEVELS = [[44, 84, 128], [28, 62, 105]];
-const PAINT = [0x8a3b2a, 0x2a5a7a, 0x7a7a82, 0xb08a3a, 0x3a3a44, 0x5a2a5a, 0xc8c8d0, 0x2f6a5a];
+export const PAINT = [0x8a3b2a, 0x2a5a7a, 0x7a7a82, 0xb08a3a, 0x3a3a44, 0x5a2a5a, 0xc8c8d0, 0x2f6a5a];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
