@@ -16,6 +16,7 @@ export const key = (cx, cz) => (cx + 512) * 1024 + cz + 512;
 const SLATE = paint(0x5d6878, 0.8), RED = paint(0xb8342c, 0.85), FISH = paint(0xa8b8c4), ICE = paint(0xe8f0f4);
 const KZ = 8.8; // half the depth of the quay: its paving, and the stone edge built out over the water
 export const QTOP = QUAY + 0.06; // the level of its paving
+export const MOLE_TOP = 2.3; // the top of the breakwater
 export const DECK = 1.5; // height of the pier's boards above the sea
 
 let made = null;

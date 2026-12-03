@@ -5,7 +5,7 @@
 // flies over each stop in turn and goes on circling the bay after the last.
 import { LIMIT, MID, LANES, STEP, SEA } from './land.js';
 import { nameAt } from './chart.js';
-import { plan, QTOP } from './town.js';
+import { plan, QTOP, MOLE_TOP } from './town.js';
 import { CEILING } from './plane.js';
 
 export const MAX_STOPS = 8;
@@ -35,10 +35,22 @@ function ways() {
   // The pier is not a lane on the ground, but it is walked like one.
   const pier = plan().pier, from = pier.z0 - 6;
   lay(Math.floor((pier.z1 - 3 - from) / STEP), 4, -1, (i) => [pier.x, i < 3 ? QTOP : pier.y, from + i * STEP]);
+  // Nor is the breakwater: along the top of it, from the shore to just short of the light at its end.
+  const mole = plan().mole, mx = [], mz = [];
+  for (let k = 1; k < mole.length; k++) {
+    const [ax, az] = mole[k - 1], [bx, bz] = mole[k], steps = Math.ceil(Math.hypot(bx - ax, bz - az) / STEP);
+    for (let j = k > 1 ? 1 : 0; j <= steps; j++) { mx.push(ax + ((bx - ax) * j) / steps); mz.push(az + ((bz - az) * j) / steps); }
+  }
+  const shoreEnd = X.length;
+  lay(mx.length - 2, 5, -2, (i) => [mx[i], MOLE_TOP, mz[i]]);
   for (let a = 0; a < X.length; a++) for (let b = a + 1; b < X.length; b++) {
     if (of[a] === of[b] || Math.abs(X[a] - X[b]) > 8 || Math.abs(Z[a] - Z[b]) > 8) continue;
     if (Math.hypot(X[a] - X[b], Z[a] - Z[b]) < Math.max(W[a], W[b]) / 2 + 1) link(a, b);
   }
+  // It leaves the shore a few steps beyond where the quay ends: over the ground between the two.
+  let to = 0;
+  for (let i = 1; i < shoreEnd; i++) if (Math.hypot(X[i] - mx[0], Z[i] - mz[0]) < Math.hypot(X[to] - mx[0], Z[to] - mz[0])) to = i;
+  link(shoreEnd, to);
   return (web = { X, Y, Z, next, n: X.length });
 }
 function nearest(x, z) {
