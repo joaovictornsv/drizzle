@@ -1,9 +1,10 @@
-import { CELL, MAX_ALT } from './config.js';
+import { CELL, HS, MAX_ALT } from './config.js';
 import { SIZE, HALF, DISTRICTS, cell, landmarkAt } from './map.js';
 
 export const MAX_STOPS = 8;
-const LANE = 2; // a walker keeps this far inside a block's cell: on the road, clear of the kerb
-const FAR = CELL - LANE;
+const LANE = 2; // metres from the middle of a street to where a flight ends: over the road
+const WALK = HS + 1.8; // ... and to the line a walker keeps to: on the pavement, clear of the lamps at the kerb
+const FAR = CELL - WALK;
 const TURN = 15; // metres a corner counts for, so a walk prefers long straight streets
 const CRUISE = 55; // metres up a flight holds, unless it began higher
 const CLEAR = 14; // metres a flight keeps above the roofs under it
@@ -16,10 +17,15 @@ const facing = (dx, dz) => Math.atan2(-dx, -dz);
 export const stopName = (s) => (landmarkAt(s.cx, s.cz) || DISTRICTS[cell(s.cx, s.cz)]).name;
 
 // --- the way on foot --------------------------------------------------------
-// A walker keeps to the half of the street that belongs to a block's own cell,
-// so every step is on land. The corners of that ring are the crossings to route
+// A walker keeps to the pavement round a block. The corners of that ring are
+// where it steps over a street to the next block, and what a way is found
 // between: 0 north-west, 1 north-east, 2 south-east, 3 south-west.
-const CX = [LANE, FAR, FAR, LANE], CZ = [LANE, LANE, FAR, FAR];
+const CX = [WALK, FAR, FAR, WALK], CZ = [WALK, WALK, FAR, FAR];
+// On a block's own ground, as opposed to the street round it.
+const paved = (x, z) => {
+  const lx = x - Math.floor(x / CELL) * CELL, lz = z - Math.floor(z / CELL) * CELL;
+  return lx > HS && lx < CELL - HS && lz > HS && lz < CELL - HS;
+};
 const land = (col, row) => cell(col - HALF, row - HALF) !== '~';
 
 // Smallest-first queue of (cost, state) pairs.
@@ -57,18 +63,17 @@ class Heap {
 }
 
 // Points to walk through, in order, from (px, pz) to the stop beside block
-// (cx, cz): the middle of the street along its west side, where travelling by
-// map also sets you down. Null if there is no way.
+// (cx, cz): the middle of the pavement along its west side. Null if there is no way.
 export function streets(px, pz, cx, cz) {
   const pc = Math.floor(px / CELL), pr = Math.floor(pz / CELL);
   if (cell(pc, pr) === '~' || cell(cx, cz) === '~') return null;
   // Join the ring of the block you are in at its nearest side: 0 north, 1 east, 2 south, 3 west.
   // Side s runs between corners s and s + 1.
-  const lx = clamp(px - pc * CELL, LANE, FAR), lz = clamp(pz - pr * CELL, LANE, FAR);
-  const gaps = [lz - LANE, FAR - lx, FAR - lz, lx - LANE];
+  const lx = clamp(px - pc * CELL, WALK, FAR), lz = clamp(pz - pr * CELL, WALK, FAR);
+  const gaps = [lz - WALK, FAR - lx, FAR - lz, lx - WALK];
   const side = gaps.indexOf(Math.min(...gaps));
-  const join = { x: pc * CELL + (side === 1 ? FAR : side === 3 ? LANE : lx), z: pr * CELL + (side === 0 ? LANE : side === 2 ? FAR : lz) };
-  const end = { x: cx * CELL + LANE, z: cz * CELL + CELL / 2 };
+  const join = { x: pc * CELL + (side === 1 ? FAR : side === 3 ? WALK : lx), z: pr * CELL + (side === 0 ? WALK : side === 2 ? FAR : lz) };
+  const end = { x: cx * CELL + WALK, z: cz * CELL + CELL / 2 };
   if (pc === cx && pr === cz && side === 3) return [join, end];
 
   // Shortest way over the corners. A state is a corner and the axis it was
@@ -91,12 +96,12 @@ export function streets(px, pz, cx, cz) {
     const axis = state & 1, at = state >> 1, k = at & 3, col = (at >> 2) % SIZE, row = Math.floor((at >> 2) / SIZE);
     const go = (to, ax, len) => reach(to * 2 + ax, cost + len + (ax === axis ? 0 : TURN), state);
     // Along the two sides of this block that meet here.
-    go(node(col, row, (k + 1) % 4), k & 1, FAR - LANE);
-    go(node(col, row, (k + 3) % 4), (k + 1) & 1, FAR - LANE);
+    go(node(col, row, (k + 1) % 4), k & 1, FAR - WALK);
+    go(node(col, row, (k + 3) % 4), (k + 1) & 1, FAR - WALK);
     // Over the street to the block beside, where there is one.
-    const nc = col + (CX[k] === LANE ? -1 : 1), nr = row + (CZ[k] === LANE ? -1 : 1);
-    if (land(nc, row)) go(node(nc, row, k ^ 1), 0, 2 * LANE);
-    if (land(col, nr)) go(node(col, nr, 3 - k), 1, 2 * LANE);
+    const nc = col + (CX[k] === WALK ? -1 : 1), nr = row + (CZ[k] === WALK ? -1 : 1);
+    if (land(nc, row)) go(node(nc, row, k ^ 1), 0, 2 * WALK);
+    if (land(col, nr)) go(node(col, nr, 3 - k), 1, 2 * WALK);
   }
   // The stop is on the west side, between corners 0 and 3.
   let best = -1, bestCost = Infinity;
@@ -125,13 +130,14 @@ export function streets(px, pz, cx, cz) {
 
 // --- a route ----------------------------------------------------------------
 // A list of stops (blocks of the island) and the driving that takes you through
-// them: on foot along the streets, or in the car in straight lines over the roofs.
+// them: on foot along the pavements, or in the car in straight lines over the roofs.
 // It steers by setting player.auto or car.guide each frame; nothing else changes
 // about how either of them moves.
 export class Tour {
   // say(text): show a message. hop(x, z): put the walker there (used when stuck).
-  constructor(player, car, city, input, { say, hop }) {
-    Object.assign(this, { player, car, city, input, say, hop });
+  // busy(x, z): is traffic about to drive past that point of a street?
+  constructor(player, car, city, input, { say, hop, busy }) {
+    Object.assign(this, { player, car, city, input, say, hop, busy });
     this.stops = []; // { cx, cz } in the order they will be visited
     this.loop = false; // after the last stop, go back to the first and round again
     this.on = false;
@@ -139,6 +145,8 @@ export class Tour {
     this.run = []; // the stops being visited: this.stops, after where you set off from if there is only one
     this.i = 0; // index in run of the stop being headed for
     this.path = null; // on foot: points to walk through to reach it
+    this.go = false; // on foot: decided to step into the street ahead
+    this.waited = 0; // ... and the seconds spent at the kerb before that
     this.steer = { steer: 0, thr: 0, lift: 0 };
   }
 
@@ -170,6 +178,7 @@ export class Tour {
     this.on = true;
     this.t = 0;
     this.idle = 9; // seconds since the mouse last moved
+    this.go = false; this.waited = 0;
     this.alt = clamp(Math.max(CRUISE, this.car.pos.y), CRUISE, MAX_ALT - 40);
     this.head(1);
   }
@@ -225,13 +234,33 @@ export class Tour {
     }
     let dir = facing(dx, dz);
 
+    // About to step off the pavement: let whatever is driving by go first, but
+    // not for ever. Once in the street, keep going.
+    let wait = false;
+    if (paved(p.x, p.z) && d > 0.01) {
+      const ux = dx / d, uz = dz / d;
+      // Having crossed, the next kerb is a new decision.
+      if (this.go && paved(p.x + ux * 3, p.z + uz * 3)) this.go = false;
+      // Close enough to the kerb to stop in time; and once stopped there, stay.
+      const reach = this.waited ? 3 : 0.8 + player.speed * 0.3;
+      if (this.go || paved(p.x + ux * reach, p.z + uz * reach)) this.waited = 0;
+      else {
+        // The middle of the street ahead: half its width past the kerb.
+        const lx = p.x - Math.floor(p.x / CELL) * CELL, lz = p.z - Math.floor(p.z / CELL) * CELL;
+        const kerb = Math.abs(ux) > Math.abs(uz) ? (ux > 0 ? CELL - HS - lx : lx - HS) : (uz > 0 ? CELL - HS - lz : lz - HS);
+        wait = this.busy(p.x + ux * (kerb + HS), p.z + uz * (kerb + HS)) && (this.waited += dt) < 6;
+        this.go = !wait;
+      }
+    }
+
     // Something in the way (a parked car, a wall when setting off from inside a
     // block): step round it, one side then the other. If that does not help, skip ahead.
-    if (d < this.near - 0.05) { this.near = d; this.stall = 0; this.dodgeAt = 1.2; } else this.stall += dt;
+    if (wait) this.stall = 0;
+    else if (d < this.near - 0.05) { this.near = d; this.stall = 0; this.dodgeAt = 1.2; } else this.stall += dt;
     if (this.stall > 7) { this.fresh(); this.hop(w.x, w.z); return; }
     if (this.stall > this.dodgeAt) { this.dodgeAt = this.stall + 1.9; this.dodge = 0.7; this.side = -this.side; }
     if (this.dodge > 0) { this.dodge -= dt; dir += this.side * 1.2; }
-    player.auto = dir;
+    player.auto = wait ? null : dir;
 
     // The eyes are yours while the mouse moves. Left alone they drift back to
     // the way ahead, wandering a little, and turn into a corner just before it.

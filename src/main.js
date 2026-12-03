@@ -7,6 +7,7 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { Car } from './car.js';
 import { Traffic } from './traffic.js';
+import { Roads } from './roads.js';
 import { Peds } from './peds.js';
 import { AudioSys } from './audio.js';
 import { Landmarks } from './landmarks.js';
@@ -41,6 +42,7 @@ const input = new Input(canvas);
 const player = new Player();
 const car = new Car(scene, mats);
 const traffic = new Traffic(scene, mats);
+const roads = new Roads(scene, traffic.body, traffic.lights);
 const peds = new Peds(scene);
 const audio = new AudioSys();
 const landmarks = new Landmarks(scene);
@@ -311,6 +313,7 @@ function travelTo(cx, cz, then) {
 const tour = new Tour(player, car, city, input, {
   say: (text) => toast(text, 4),
   hop: (x, z) => cut(() => { player.pos.set(x, 0, z); player.vel.set(0, 0, 0); player.onGround = true; }),
+  busy: (x, z) => roads.coming(x, z),
 });
 const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 {
@@ -473,9 +476,10 @@ function frame(now) {
   if (mode === 'walk') player.update(dt, input, city);
   car.update(dt, input, city, time);
   parked.update(focus);
-  if (mode === 'drive') parked.pushCar(car.pos, car.vel);
+  if (mode === 'drive') { parked.pushCar(car.pos, car.vel); roads.pushCar(car.pos, car.vel); }
   if (mode === 'walk') {
     parked.pushWalker(player.pos);
+    roads.pushWalker(player.pos);
     // Do not walk through the parked car.
     const dx = player.pos.x - car.pos.x, dz = player.pos.z - car.pos.z, d = Math.hypot(dx, dz);
     if (d < 1.9 && d > 0.001 && Math.abs(player.pos.y - (car.pos.y - car.r)) < 2.2) {
@@ -503,8 +507,10 @@ function frame(now) {
   prevCam.copy(camera.position);
 
   city.update(focus.x, focus.z, city.queue.length > 20 ? 2 : 1);
+  const walker = mode === 'walk' ? player.pos : null;
   traffic.update(dt, focus);
-  peds.update(dt, focus);
+  roads.update(dt, focus, walker, car.pos, parked.cars);
+  peds.update(dt, focus, walker);
   landmarks.update(dt, sky.night);
   boats.update(dt);
   if (active) trackPlace(dt);
@@ -565,5 +571,5 @@ prevCam.copy(camera.position);
 post.compile(scene, camera);
 $('go').textContent = 'click to wander';
 if (auto) overlay.classList.add('off');
-window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, roads, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
 requestAnimationFrame(frame);

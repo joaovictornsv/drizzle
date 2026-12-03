@@ -6,7 +6,7 @@ const RADIUS = 0.4, HEIGHT = 1.75, EYE = 1.62;
 // First-person walker. pos is the point between the feet.
 export class Player {
   constructor() {
-    this.pos = new THREE.Vector3(3.5, 0, 40);
+    this.pos = new THREE.Vector3(5.4, 0, 40); // by the kerb, out of the way of the traffic
     this.vel = new THREE.Vector3();
     this.yaw = 0;
     this.pitch = 0;

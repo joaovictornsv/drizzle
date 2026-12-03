@@ -65,23 +65,27 @@ export class Parked {
     }
   }
 
-  // Keep the flying car from passing through them: each spare is a box, the
-  // flying car is pushed out along whichever side it has entered least.
+  // Keep the flying car from passing through them.
   pushCar(pos, vel) {
-    for (const c of this.cars) {
-      const dx = pos.x - c.pos.x, dz = pos.z - c.pos.z, dy = pos.y - c.pos.y;
-      if (Math.abs(dx) > 5 || Math.abs(dz) > 5 || Math.abs(dy) > 1.7) continue;
-      const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
-      const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos; // in the spare's own frame
-      const px = 2.2 - Math.abs(lx), pz = 4.2 - Math.abs(lz), py = 1.7 - Math.abs(dy);
-      if (px <= 0 || pz <= 0) continue;
-      let nx = 0, ny = 0, nz = 0, pen;
-      if (py < px && py < pz) { ny = Math.sign(dy) || 1; pen = py; }
-      else if (px < pz) { const s = Math.sign(lx) || 1; nx = s * cos; nz = -s * sin; pen = px; }
-      else { const s = Math.sign(lz) || 1; nx = s * sin; nz = s * cos; pen = pz; }
-      pos.x += nx * pen; pos.y += ny * pen; pos.z += nz * pen;
-      const vn = vel.x * nx + vel.y * ny + vel.z * nz;
-      if (vn < 0) { vel.x -= vn * nx; vel.y -= vn * ny; vel.z -= vn * nz; }
-    }
+    for (const c of this.cars) boxPush(pos, vel, c.pos.x, c.pos.y, c.pos.z, Math.sin(c.yaw), Math.cos(c.yaw), 2.2, 1.7, 4.2);
   }
+}
+
+// Keep the flying car (at pos, moving at vel) out of a box centred on (x, y, z)
+// and turned by the yaw whose sine and cosine are given; hw, hh, hl are half its
+// width, height and length. The car is pushed out along whichever side it has
+// entered least.
+export function boxPush(pos, vel, x, y, z, sin, cos, hw, hh, hl) {
+  const dx = pos.x - x, dz = pos.z - z, dy = pos.y - y;
+  if (Math.abs(dx) > hw + hl || Math.abs(dz) > hw + hl || Math.abs(dy) > hh) return;
+  const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos; // in the box's own frame
+  const px = hw - Math.abs(lx), pz = hl - Math.abs(lz), py = hh - Math.abs(dy);
+  if (px <= 0 || pz <= 0) return;
+  let nx = 0, ny = 0, nz = 0, pen;
+  if (py < px && py < pz) { ny = Math.sign(dy) || 1; pen = py; }
+  else if (px < pz) { const s = Math.sign(lx) || 1; nx = s * cos; nz = -s * sin; pen = px; }
+  else { const s = Math.sign(lz) || 1; nx = s * sin; nz = s * cos; pen = pz; }
+  pos.x += nx * pen; pos.y += ny * pen; pos.z += nz * pen;
+  const vn = vel.x * nx + vel.y * ny + vel.z * nz;
+  if (vn < 0) { vel.x -= vn * nx; vel.y -= vn * ny; vel.z -= vn * nz; }
 }
