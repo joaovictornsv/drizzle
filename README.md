@@ -80,6 +80,23 @@ anywhere a container does:
 docker build -t drizzle . && docker run --rm -p 8080:8080 drizzle
 ```
 
+## Performance
+
+`npm run perf` runs the game in headless Chrome and measures it: frame times in a set
+of scenes, GPU time per stage, how long blocks take to build, stalls on first look.
+It can measure any commit without touching the working tree, which is how to tell
+whether a change made things faster or slower:
+
+```sh
+npm run perf                      # frame times, working tree
+npm run perf -- frames --ref=HEAD # the same for the last commit
+npm run perf -- --help            # everything else
+```
+
+It needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`).
+`.claude/skills/perf-check/SKILL.md` describes how to run a whole check and read the
+numbers; Claude Code picks it up as the `perf-check` skill.
+
 ## How it is put together
 
 Everything is generated in code: there are no models, textures or audio files.
@@ -100,6 +117,7 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/audio.js` | Rain and the generative music (Web Audio) |
 | `src/post.js` | From the scene to the screen: bloom, tone mapping and the lens (fringing, vignette, grain) |
 | `src/main.js` | Renderer, HUD and the game loop |
+| `tools/perf.mjs` | Performance checks, run in headless Chrome (not part of the game) |
 
 Things to tweak first: the layout and the place names in `src/map.js` (redraw the grid
 of letters to reshape the island; rename anything in the two tables below it);
