@@ -1,0 +1,16 @@
+node_modules
+dist
+
+# local environment and secrets
+.env
+.env.*
+!.env.example
+
+# logs, editor and OS files
+*.log
+.DS_Store
+.vscode
+.idea
+
+# local assistant settings
+.claude/settings.local.json

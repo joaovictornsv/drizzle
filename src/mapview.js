@@ -1,0 +1,171 @@
+import { CELL } from './config.js';
+import { SIZE, HALF, DISTRICTS, LANDMARKS, cell, coreDepth, landmarkAt } from './map.js';
+
+const FONT = 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace';
+const SEA = '#070b16', STREET = '#141a2c';
+
+// The island map: a fixed drawing of the blocks, with "you are here" on top.
+export class MapView {
+  // root: the panel to show and hide; canvas: where the island is drawn;
+  // legend: an element that gets the lists of landmarks and districts.
+  constructor(root, canvas, legend) {
+    this.root = root;
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.base = document.createElement('canvas');
+    this.isOpen = false;
+    this.px = 0;
+
+    const item = (mark, name, note, color) => `<li><i style="${color ? `background:${color}` : ''}">${mark}</i><span>${name}</span><small>${note}</small></li>`;
+    const seen = new Set();
+    const districts = [];
+    for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
+      const k = cell(col - HALF, row - HALF);
+      if (k !== '~' && !seen.has(k)) { seen.add(k); districts.push(DISTRICTS[k]); }
+    }
+    legend.innerHTML = `<h2>Places</h2><ol>${LANDMARKS.map((l, i) => item(i + 1, l.name, DISTRICTS[cell(l.cx, l.cz)].name)).join('')}</ol>`
+      + `<h2>Districts</h2><ul>${districts.map((d) => item('', d.name, d.note, d.color)).join('')}</ul>`;
+    window.addEventListener('resize', () => { this.px = 0; });
+  }
+
+  toggle(on = !this.isOpen) {
+    this.isOpen = on;
+    this.root.classList.toggle('off', !on);
+    return on;
+  }
+
+  // Draw the part that never changes, at the current window size.
+  layout() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const css = Math.max(10, Math.floor(Math.min(innerWidth * 0.56, innerHeight * 0.76) / SIZE));
+    const px = this.px = css * dpr, size = SIZE * px;
+    for (const c of [this.canvas, this.base]) { c.width = size; c.height = size; }
+    this.canvas.style.width = this.canvas.style.height = `${SIZE * css}px`;
+
+    const g = this.base.getContext('2d');
+    g.fillStyle = SEA;
+    g.fillRect(0, 0, size, size);
+    // Land first as one dark mass, so the streets show as lines between blocks.
+    const land = [];
+    for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
+      const k = cell(col - HALF, row - HALF);
+      if (k !== '~') land.push([col, row, k]);
+    }
+    g.fillStyle = STREET;
+    g.shadowColor = 'rgba(120, 170, 255, 0.35)';
+    g.shadowBlur = px * 0.9;
+    for (const [col, row] of land) g.fillRect(col * px, row * px, px, px);
+    g.shadowBlur = 0;
+    const gap = Math.max(1, px * 0.1);
+    for (const [col, row, k] of land) {
+      const depth = coreDepth(col - HALF, row - HALF);
+      g.globalAlpha = landmarkAt(col - HALF, row - HALF) ? 0.95 : 0.55 + 0.1 * depth;
+      g.fillStyle = DISTRICTS[k].color;
+      g.fillRect(col * px + gap, row * px + gap, px - 2 * gap, px - 2 * gap);
+    }
+    g.globalAlpha = 1;
+
+    // District names over the middle of each district.
+    const sums = {};
+    for (const [col, row, k] of land) {
+      const s = sums[k] || (sums[k] = [0, 0, 0]);
+      s[0] += col + 0.5; s[1] += row + 0.5; s[2]++;
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `600 ${Math.round(px * 0.42)}px ${FONT}`;
+    if ('letterSpacing' in g) g.letterSpacing = `${(px * 0.06).toFixed(1)}px`;
+    g.lineJoin = 'round';
+    for (const [k, s] of Object.entries(sums)) {
+      if (s[2] < 12) continue; // too small to carry a label; it is in the list
+      const text = DISTRICTS[k].name.toUpperCase(), half = g.measureText(text).width / 2 + px * 0.2;
+      const x = Math.max(half, Math.min(size - half, (s[0] / s[2]) * px));
+      let y = (s[1] / s[2]) * px;
+      // Keep clear of the numbered markers.
+      for (const l of LANDMARKS) if (Math.abs((l.col + 0.5) * px - x) < half && Math.abs((l.row + 0.5) * px - y) < px * 0.8) y += px * 1.1;
+      g.lineWidth = px * 0.22;
+      g.strokeStyle = 'rgba(7, 11, 22, 0.9)';
+      g.strokeText(text, x, y);
+      g.fillStyle = '#f4f0ff';
+      g.fillText(text, x, y);
+    }
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+
+    // Numbered landmarks.
+    g.font = `700 ${Math.round(px * 0.5)}px ${FONT}`;
+    LANDMARKS.forEach((l, i) => {
+      const x = (l.col + 0.5) * px, y = (l.row + 0.5) * px;
+      g.beginPath();
+      g.arc(x, y, px * 0.46, 0, Math.PI * 2);
+      g.fillStyle = '#0a0d18';
+      g.fill();
+      g.lineWidth = Math.max(1, px * 0.07);
+      g.strokeStyle = '#ffffff';
+      g.stroke();
+      g.fillStyle = '#ffffff';
+      g.fillText(String(i + 1), x, y + px * 0.03);
+    });
+
+    // North.
+    g.font = `600 ${Math.round(px * 0.45)}px ${FONT}`;
+    g.fillStyle = 'rgba(233, 228, 245, 0.6)';
+    g.fillText('N', size - px * 1.1, px * 1.5);
+    g.beginPath();
+    g.moveTo(size - px * 1.1, px * 0.4); g.lineTo(size - px * 0.85, px * 0.95); g.lineTo(size - px * 1.35, px * 0.95);
+    g.closePath();
+    g.fill();
+  }
+
+  // you: { x, z, yaw } of the walker or the car being flown.
+  // parked: { x, z } of the car when it has been left somewhere, else null.
+  // spares: the other cars standing around the island, each with a pos.
+  draw(you, parked, time, spares = []) {
+    if (!this.px) this.layout();
+    const g = this.ctx, px = this.px, size = SIZE * px;
+    const at = (v) => Math.max(px * 0.4, Math.min(size - px * 0.4, (v / CELL + HALF) * px));
+    g.drawImage(this.base, 0, 0);
+
+    g.fillStyle = '#ff9a3a';
+    g.strokeStyle = '#0a0d18';
+    g.lineWidth = Math.max(1, px * 0.06);
+    for (const s of spares) {
+      g.beginPath();
+      g.arc(at(s.pos.x), at(s.pos.z), px * 0.17, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+
+    if (parked) {
+      const x = at(parked.x), y = at(parked.z), r = px * 0.3;
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.PI / 4);
+      g.fillStyle = '#ff9a3a';
+      g.strokeStyle = '#0a0d18';
+      g.lineWidth = Math.max(1, px * 0.08);
+      g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.strokeRect(-r, -r, 2 * r, 2 * r);
+      g.restore();
+    }
+
+    const x = at(you.x), y = at(you.z);
+    const pulse = (time * 0.6) % 1;
+    g.beginPath();
+    g.arc(x, y, px * (0.5 + pulse * 0.9), 0, Math.PI * 2);
+    g.strokeStyle = `rgba(95, 230, 240, ${(0.7 * (1 - pulse)).toFixed(3)})`;
+    g.lineWidth = Math.max(1, px * 0.06);
+    g.stroke();
+    g.save();
+    g.translate(x, y);
+    g.rotate(-you.yaw); // yaw 0 looks north, positive turns left
+    g.beginPath();
+    g.moveTo(0, -px * 0.62); g.lineTo(px * 0.4, px * 0.42); g.lineTo(0, px * 0.2); g.lineTo(-px * 0.4, px * 0.42);
+    g.closePath();
+    g.fillStyle = '#5fe6f0';
+    g.strokeStyle = '#0a0d18';
+    g.lineWidth = Math.max(1, px * 0.09);
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+}

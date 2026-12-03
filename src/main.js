@@ -1,0 +1,394 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { U, makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
+import { City } from './city.js';
+import { Sky } from './sky.js';
+import { Rain } from './rain.js';
+import { Input } from './input.js';
+import { Player } from './player.js';
+import { Car } from './car.js';
+import { Traffic } from './traffic.js';
+import { Peds } from './peds.js';
+import { AudioSys } from './audio.js';
+import { Landmarks } from './landmarks.js';
+import { Boats } from './boats.js';
+import { MapView } from './mapview.js';
+import { Parked } from './parked.js';
+import { CELL } from './config.js';
+import { cell, landmarkAt, DISTRICTS } from './map.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
+const auto = new URLSearchParams(location.search).has('auto'); // run without pointer lock (testing)
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 1600);
+
+const mats = { solid: makeSolidMaterial(), glow: makeGlowMaterial(makeSignAtlas()), decal: makeDecalMaterial() };
+const sky = new Sky(scene);
+const city = new City(scene, mats);
+const rain = new Rain(scene);
+const input = new Input(canvas);
+const player = new Player();
+const car = new Car(scene, mats);
+const traffic = new Traffic(scene, mats);
+const peds = new Peds(scene);
+const audio = new AudioSys();
+const landmarks = new Landmarks(scene);
+const boats = new Boats(scene, mats);
+const map = new MapView($('map'), $('mapc'), $('legend'));
+const parked = new Parked(scene, mats);
+
+// A little bounce light so nearby walls read while on foot.
+const lantern = new THREE.PointLight(0xffd2e4, 0, 24, 1.0);
+scene.add(lantern);
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.85);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+// Lens: slight colour fringing, vignette, grain.
+const lens = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+    void main(){
+      vec2 c = vUv - 0.5;
+      float r2 = dot(c, c);
+      vec2 off = c * r2 * 0.012;
+      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      col *= 1.0 - smoothstep(0.15, 0.75, r2) * 0.6;
+      float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+      col += (n - 0.5) * 0.03;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+composer.addPass(lens);
+
+function resize() {
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- state -----------------------------------------------------------------
+let mode = 'walk';
+let hudHidden = false;
+let toastTimer = 0;
+
+function toast(text, sec = 3.5) {
+  $('toast').textContent = text;
+  $('toast').classList.add('on');
+  toastTimer = sec;
+}
+
+// --- where am I ------------------------------------------------------------
+// The place under a point: a landmark's own block, otherwise its district.
+function placeAt(x, z) {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  const d = DISTRICTS[cell(cx, cz)], lm = landmarkAt(cx, cz);
+  return lm ? { name: lm.name, note: d.name } : { name: d.name, note: d.note };
+}
+// The name is announced once you have been somewhere new for a moment, so
+// walking down a street between two districts does not flicker between them.
+let place = null, placeNext = null, placeHold = 0, bannerTimer = 0;
+const announced = new Map(); // name -> time last shown
+function trackPlace(dt) {
+  const p = placeAt(focus.x, focus.z);
+  if (place && p.name === place.name) { placeNext = null; return; }
+  if (!placeNext || placeNext.name !== p.name) { placeNext = p; placeHold = 0; }
+  placeHold += dt;
+  if (placeHold < (place ? 1.2 : 0.6)) return;
+  place = p;
+  placeNext = null;
+  if (time - (announced.get(p.name) ?? -99) < 25) return; // just been here
+  announced.set(p.name, time);
+  $('place-name').textContent = p.name;
+  $('place-note').textContent = p.note;
+  $('place').classList.add('on');
+  bannerTimer = 4.5;
+}
+
+// The car a walker could get into from here: their own, or a spare at the kerb.
+function carInReach() {
+  const d = player.pos.distanceTo(car.pos);
+  return parked.nearest(player.pos, Math.min(d, 5)) || (d < 5 ? car : null);
+}
+
+function enterCar(target = car) {
+  if (target !== car) { car.takeOver(target); parked.place(target); }
+  mode = 'drive';
+  car.occupied = true;
+  car.camYaw = car.yaw;
+  car.orbYaw = 0;
+  car.orbPitch = 0;
+  car.orbIdle = 9;
+  car.camFrac = 1;
+  toast('Space to lift off');
+}
+
+function exitCar() {
+  const spot = car.exitSpot(city);
+  if (!spot) { toast('No room to step out here'); return; }
+  player.pos.copy(spot);
+  player.vel.set(0, 0, 0);
+  player.yaw = car.yaw;
+  player.pitch = 0;
+  player.onGround = true;
+  car.occupied = false;
+  mode = 'walk';
+}
+
+// --- rain on / off -----------------------------------------------------------
+// Switches the rainfall itself: streaks, its sound, and most of the wet sheen.
+function setRain(on) {
+  rain.enabled = on;
+  try { localStorage.setItem('drizzle.rain', on ? '1' : '0'); } catch { /* ignore */ }
+  $('rain-state').textContent = on ? 'falling' : 'stopped';
+  $('tog-weather').textContent = on ? 'stop rain' : 'start rain';
+  return on;
+}
+$('tog-weather').addEventListener('click', () => setRain(!rain.enabled));
+{
+  let saved = null;
+  try { saved = localStorage.getItem('drizzle.rain'); } catch { /* ignore */ }
+  setRain(saved !== '0');
+  if (!rain.enabled) rain.fade = 0; // start dry, no fade-out on load
+}
+
+// --- pace: how fast you walk and how fast the car flies ---------------------
+const PACE = { walk: [0.6, 1, 1.6], car: [0.55, 1, 1.7] }, PACE_NAMES = ['slow', 'normal', 'fast'];
+const pace = { walk: 1, car: 1 };
+function setPace(kind, i) {
+  pace[kind] = i;
+  (kind === 'walk' ? player : car).pace = PACE[kind][i];
+  try { localStorage.setItem('drizzle.pace', JSON.stringify(pace)); } catch { /* ignore */ }
+  for (const b of $(`pace-${kind}`).children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === i));
+  return i;
+}
+{
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('drizzle.pace')) || {}; } catch { /* ignore */ }
+  for (const kind of ['walk', 'car']) {
+    setPace(kind, [0, 1, 2].includes(saved[kind]) ? saved[kind] : 1);
+    $(`pace-${kind}`).addEventListener('click', (e) => { if (e.target.dataset.v) setPace(kind, Number(e.target.dataset.v)); });
+  }
+}
+
+// --- sound panel (on the title / pause screen) -----------------------------
+function syncSound() {
+  for (const kind of ['music', 'rain']) {
+    $(`vol-${kind}`).value = Math.round(audio.vol[kind] * 100);
+    $(`pct-${kind}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
+    $(`tog-${kind}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
+    $(`tog-${kind}`).setAttribute('aria-pressed', String(!audio.on[kind]));
+  }
+}
+// Clicks in the panel adjust sound; they must not start or resume the game.
+$('sound').addEventListener('click', (e) => e.stopPropagation());
+for (const kind of ['music', 'rain']) {
+  $(`vol-${kind}`).addEventListener('input', (e) => {
+    audio.start(); // so changes can be heard while paused
+    audio.setVolume(kind, e.target.value / 100);
+    syncSound();
+  });
+  $(`tog-${kind}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
+}
+syncSound();
+
+// --- start / pause ---------------------------------------------------------
+// Paused is its own state rather than "pointer not captured": browsers refuse
+// to re-capture the mouse right after Esc, so resuming with Esc has to work
+// without it. The game then runs with the keyboard, and a click captures the mouse.
+let started = false, paused = true, pausedAt = 0;
+const hasMouse = () => document.pointerLockElement === canvas;
+const grabMouse = () => Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+
+function resume() {
+  if (!paused) return;
+  paused = false;
+  overlay.classList.add('off');
+  audio.start();
+  const first = !started;
+  started = true;
+  if (first) toast('The car is parked just ahead', 5);
+  grabMouse().then(() => setTimeout(() => {
+    if (!paused && !hasMouse() && !auto) toast(MOUSE_HINT, 5);
+  }, 200));
+}
+
+function pause() {
+  if (paused) return;
+  paused = true;
+  pausedAt = performance.now();
+  map.toggle(false);
+  $('go').textContent = 'click or press Esc to continue';
+  overlay.classList.remove('off');
+}
+
+overlay.addEventListener('click', resume);
+canvas.addEventListener('click', () => { if (!paused && !hasMouse()) grabMouse(); });
+const MOUSE_HINT = 'Click to look around with the mouse';
+document.addEventListener('pointerlockchange', () => {
+  if (!hasMouse()) pause();
+  else if ($('toast').textContent === MOUSE_HINT) $('toast').classList.remove('on'); // hint no longer needed
+});
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat || !started) return;
+  // The Esc that released the mouse may also arrive here: do not let it undo its own pause.
+  if (paused) { if (performance.now() - pausedAt > 400) resume(); }
+  else if (!hasMouse()) pause();
+});
+
+// --- loop ------------------------------------------------------------------
+const prevCam = new THREE.Vector3(), camVel = new THREE.Vector3(), focus = new THREE.Vector3();
+let last = performance.now(), time = 0, hudClock = 0;
+let perfAcc = 0, perfN = 0, perfWait = 4;
+let wasAtSea = false;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = (now - last) / 1000;
+  last = now;
+  const dt = Math.min(0.05, Math.max(0.001, raw));
+  time += dt;
+  U.uTime.value = time;
+  lens.uniforms.uTime.value = time;
+
+  const active = !paused || auto;
+  if (!active) { input.keys.clear(); input.pressed.clear(); }
+
+  if (active) {
+    if (input.hit('KeyE')) {
+      if (mode === 'walk') {
+        const target = carInReach();
+        if (target) enterCar(target);
+      } else if (car.canExit(city)) exitCar();
+      else toast('Land first: hold Shift to descend');
+    }
+    if (input.hit('KeyC') && mode === 'drive') {
+      car.autopilot = !car.autopilot;
+      toast(car.autopilot ? 'Cruise on' : 'Cruise off', 2);
+    }
+    if (input.hit('KeyM')) map.toggle();
+    if (input.hit('KeyV')) {
+      const kind = mode === 'walk' ? 'walk' : 'car';
+      toast(`${kind === 'walk' ? 'Walking' : 'Car'}: ${PACE_NAMES[setPace(kind, (pace[kind] + 1) % 3)]}`, 2);
+    }
+    if (input.hit('Digit0')) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 2);
+    if (input.hit('KeyN')) { toast(audio.toggle('music') ? 'Music on' : 'Music off', 2); syncSound(); }
+    if (input.hit('KeyR')) toast(setRain(!rain.enabled) ? 'Rain on' : 'Rain off', 2);
+    for (const [code, kind, step] of [['Digit1', 'music', -0.1], ['Digit2', 'music', 0.1], ['Digit3', 'rain', -0.1], ['Digit4', 'rain', 0.1]]) {
+      if (!input.hit(code)) continue;
+      audio.setVolume(kind, Math.round((audio.vol[kind] + step) * 10) / 10);
+      toast(`${kind === 'music' ? 'Music' : 'Rain'} ${Math.round(audio.vol[kind] * 100)}%`, 1.5);
+      syncSound();
+    }
+    if (input.hit('KeyH')) { hudHidden = !hudHidden; hud.classList.toggle('hidden', hudHidden); }
+  }
+
+  sky.update(dt, camera, active && input.down('KeyT'));
+  if (mode === 'walk') player.update(dt, input, city);
+  car.update(dt, input, city, time);
+  parked.update(focus);
+  if (mode === 'drive') parked.pushCar(car.pos, car.vel);
+  if (mode === 'walk') {
+    parked.pushWalker(player.pos);
+    // Do not walk through the parked car.
+    const dx = player.pos.x - car.pos.x, dz = player.pos.z - car.pos.z, d = Math.hypot(dx, dz);
+    if (d < 1.9 && d > 0.001 && Math.abs(player.pos.y - (car.pos.y - car.r)) < 2.2) {
+      player.pos.x = car.pos.x + (dx / d) * 1.9;
+      player.pos.z = car.pos.z + (dz / d) * 1.9;
+    }
+  }
+
+  let fov = 72;
+  if (mode === 'walk') {
+    player.applyCamera(camera);
+    focus.copy(player.pos);
+  } else {
+    fov = car.chase(dt, input, camera, city);
+    focus.copy(car.pos);
+  }
+  camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+  camera.updateProjectionMatrix();
+  sky.dome.position.copy(camera.position);
+  lantern.position.copy(camera.position);
+  lantern.intensity = mode === 'walk' ? 4 + 6 * sky.night : 0;
+
+  camVel.copy(camera.position).sub(prevCam).divideScalar(dt);
+  if (camVel.lengthSq() > 200 * 200) camVel.set(0, 0, 0); // camera cut
+  prevCam.copy(camera.position);
+
+  city.update(focus.x, focus.z, city.queue.length > 20 ? 2 : 1);
+  traffic.update(dt, focus);
+  peds.update(dt, focus);
+  landmarks.update(dt, sky.night);
+  boats.update(dt);
+  if (active) trackPlace(dt);
+  if (mode === 'drive' && car.atSea !== wasAtSea) {
+    wasAtSea = car.atSea;
+    if (wasAtSea) toast('Only open water out here. The island is behind you', 6);
+  }
+  if (map.isOpen) {
+    map.draw(mode === 'walk' ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : { x: car.pos.x, z: car.pos.z, yaw: car.yaw },
+      mode === 'walk' ? car.pos : null, time, parked.cars);
+  }
+  rain.update(dt, camera, camVel, sky.night);
+  U.uWet.value = 0.3 + 0.7 * rain.fade; // streets stay a little damp
+  audio.update({ inCar: mode === 'drive', rain: rain.amount });
+
+  // HUD
+  hudClock -= dt;
+  if (hudClock <= 0) {
+    hudClock = 0.2;
+    $('clock').textContent = sky.clock();
+    $('info').textContent = (place ? `${place.name} · ` : '') + (mode === 'walk'
+      ? 'on foot'
+      : `${Math.round(car.speed * 3.6)} km/h · alt ${Math.round(car.pos.y)} m${car.autopilot ? ' · cruise' : ''}`);
+    let p = '';
+    if (mode === 'walk' && carInReach()) p = '<b>E</b>get in';
+    else if (mode === 'drive' && car.canExit(city) && car.speed < 2) p = '<b>E</b>step out';
+    const el = $('prompt');
+    if (p) el.innerHTML = p;
+    el.classList.toggle('on', !!p);
+  }
+  if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('on'); }
+  if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('place').classList.remove('on'); }
+
+  composer.render(dt);
+  input.endFrame();
+
+  // If the machine cannot keep up, render fewer pixels.
+  if (perfWait > 0) perfWait -= raw;
+  else if (!document.hidden && raw < 0.25) {
+    perfAcc += raw; perfN++;
+    if (perfAcc > 2) {
+      if (perfAcc / perfN > 1 / 40 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio * 0.85); resize(); }
+      perfAcc = 0; perfN = 0;
+    }
+  }
+}
+
+city.update(player.pos.x, player.pos.z, 9999);
+player.applyCamera(camera);
+prevCam.copy(camera.position);
+$('go').textContent = 'click to wander';
+if (auto) overlay.classList.add('off');
+window.__g = { scene, camera, renderer, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, parked, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+requestAnimationFrame(frame);
