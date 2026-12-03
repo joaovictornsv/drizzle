@@ -53,6 +53,7 @@ export class Car {
     this.occupied = false;
     this.grounded = false;
     this.autopilot = false;
+    this.guide = null; // { steer, thr, lift } from a route, used in place of the keys; or null
     this.pace = 1; // speed setting: scales thrust and top speed
     this.atSea = false;
     this.park = 0.45;
@@ -79,12 +80,15 @@ export class Car {
     if (this.occupied) {
       let steer = input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']);
       thr = input.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
-      const lift = input.axis(['ShiftLeft', 'ShiftRight'], ['Space']);
+      let lift = input.axis(['ShiftLeft', 'ShiftRight'], ['Space']);
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       const fx = -sin, fz = -cos, rx = cos, rz = -sin;
       let vf = this.vel.x * fx + this.vel.z * fz, vs = this.vel.x * rx + this.vel.z * rz;
 
-      if (this.autopilot) {
+      if (this.guide) {
+        ({ steer, thr, lift } = this.guide);
+        this.autopilot = false;
+      } else if (this.autopilot) {
         if (steer || thr) {
           this.autopilot = false;
         } else {

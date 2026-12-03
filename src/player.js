@@ -14,16 +14,19 @@ export class Player {
     this.stride = 0;
     this.pace = 1; // speed setting: scales walking and running
     this.speed = 0;
+    this.auto = null; // a heading to walk along by itself (set by a route), or null
   }
 
   update(dt, input, city) {
     this.yaw -= input.mx * 0.0022;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - input.my * 0.0022));
 
-    const f = input.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
-    const s = input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']);
+    // On a route the legs follow its heading and the eyes stay free to look around.
+    const led = this.auto !== null, dir = led ? this.auto : this.yaw;
+    const f = led ? 1 : input.axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
+    const s = led ? 0 : input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']);
     const top = (input.down('ShiftLeft', 'ShiftRight') ? 7.5 : 3.3) * this.pace;
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const sin = Math.sin(dir), cos = Math.cos(dir);
     let dx = -sin * f + cos * s, dz = -cos * f - sin * s;
     const len = Math.hypot(dx, dz);
     if (len > 0) { dx /= len; dz /= len; }

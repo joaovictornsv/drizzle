@@ -14,6 +14,7 @@ import { Boats } from './boats.js';
 import { MapView, MiniMap } from './mapview.js';
 import { Parked } from './parked.js';
 import { Post } from './post.js';
+import { Tour, MAX_STOPS, stopName } from './tour.js';
 import { CELL } from './config.js';
 import { cell, landmarkAt, DISTRICTS } from './map.js';
 
@@ -44,7 +45,7 @@ const peds = new Peds(scene);
 const audio = new AudioSys();
 const landmarks = new Landmarks(scene);
 const boats = new Boats(scene, mats);
-const map = new MapView($('map'), $('mapc'), $('legend'), $('map-tip'), travelTo);
+const map = new MapView($('map'), $('mapc'), $('legend'), $('map-tip'), pickPlace);
 const mini = new MiniMap($('mini'), map);
 const parked = new Parked(scene, mats);
 
@@ -264,15 +265,28 @@ function closeMap(viaEsc = false) {
   if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
 }
 
-// Travel: go straight to the street beside block (cx, cz). On foot you arrive
-// on foot; in the car you arrive in the car, at the height you were flying.
+// Be somewhere else at once: the screen goes dark for a moment, move() puts you there.
 let travelling = false;
-function travelTo(cx, cz) {
-  if (travelling || (paused && !auto) || cell(cx, cz) === '~') return;
+function cut(move) {
   travelling = true;
-  closeMap();
   $('fade').classList.add('on');
   setTimeout(() => { // once the screen has gone dark
+    move();
+    const at = mode === 'walk' ? player.pos : car.pos;
+    city.update(at.x, at.z, 9999); // build the surroundings now
+    $('fade').classList.remove('on');
+    travelling = false;
+  }, 300);
+}
+
+// Travel: go straight to the street beside block (cx, cz). On foot you arrive
+// on foot; in the car you arrive in the car, at the height you were flying.
+// then() runs once you are there.
+function travelTo(cx, cz, then) {
+  if (travelling || (paused && !auto) || cell(cx, cz) === '~') return;
+  tour.stop();
+  closeMap();
+  cut(() => {
     const z = cz * CELL + CELL / 2, lm = landmarkAt(cx, cz);
     if (mode === 'walk') {
       player.pos.set(cx * CELL + 2, 0, z);
@@ -286,11 +300,83 @@ function travelTo(cx, cz) {
       car.vel.set(0, 0, 0);
       car.yaw = 0; car.yawVel = 0; car.camYaw = 0; car.orbYaw = 0; car.autopilot = false;
     }
-    city.update(mode === 'walk' ? player.pos.x : car.pos.x, z, 9999); // build the surroundings now
-    $('fade').classList.remove('on');
-    travelling = false;
-  }, 300);
+    if (then) then();
+  });
 }
+
+// --- routes -----------------------------------------------------------------
+// A route is a list of places, planned on the map, that the game then walks or
+// flies through by itself (src/tour.js). It uses whatever you are doing when it
+// starts, and the pace, theme and weather that are set. Steering takes over again.
+const tour = new Tour(player, car, city, input, {
+  say: (text) => toast(text, 4),
+  hop: (x, z) => cut(() => { player.pos.set(x, 0, z); player.vel.set(0, 0, 0); player.onGround = true; }),
+});
+const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+{
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('drizzle.route')) || {}; } catch { /* ignore */ }
+  for (const s of Array.isArray(saved.stops) ? saved.stops : []) if (Array.isArray(s)) tour.add(s[0], s[1]);
+  tour.loop = saved.loop === true;
+}
+
+function startRoute() {
+  if (!tour.stops.length || travelling) return;
+  const go = () => {
+    tour.begin(mode);
+    toast(`${mode === 'walk' ? 'Walking' : 'Flying'} the route. Steer to take over`, 5);
+  };
+  map.setAdding(false);
+  // With several stops the first is where it begins; with one, where you are.
+  if (tour.stops.length > 1) travelTo(tour.stops[0].cx, tour.stops[0].cz, go);
+  else { closeMap(); go(); }
+}
+
+// A place chosen on the map: somewhere to go now, or a stop for the route.
+function pickPlace(cx, cz) {
+  if (!map.adding) { travelTo(cx, cz); return; }
+  tour.add(cx, cz);
+  syncRoute();
+}
+
+// The planner beside the map. Redrawn only when what it shows has changed, so
+// that its buttons are not replaced under the pointer.
+let routeShown = '';
+function syncRoute() {
+  const n = tour.stops.length;
+  const next = tour.on ? tour.stops.indexOf(tour.run[tour.i]) : -1;
+  const sig = JSON.stringify([tour.stops, tour.loop, tour.on, next, mode, map.adding]);
+  if (sig === routeShown) return;
+  routeShown = sig;
+  try { localStorage.setItem('drizzle.route', JSON.stringify({ stops: tour.stops.map((s) => [s.cx, s.cz]), loop: tour.loop })); } catch { /* ignore */ }
+  let say;
+  if (tour.on) say = `${tour.kind === 'walk' ? 'Walking' : 'Flying'} to ${tour.next}. Steer to take over.`;
+  else if (!n) say = 'Places to walk or fly through by itself. Choose "adds a stop", then click places.';
+  else if (n === 1) say = `From where you are to ${stopName(tour.stops[0])}.`;
+  else say = `Begins at ${stopName(tour.stops[0])}: you are taken there first.`;
+  if (n === MAX_STOPS) say += ' The list is full.';
+  $('route-say').textContent = say;
+  $('route-stops').innerHTML = tour.stops.map((s, i) => `<li${i === next ? ' class="next"' : ''}><i>${i + 1}</i><span>${stopName(s)}</span>`
+    + `<button type="button" data-i="${i}" aria-label="Remove stop ${i + 1}, ${stopName(s)}">×</button></li>`).join('');
+  for (const b of $('route-pick').children) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === map.adding));
+  for (const b of $('route-end').children) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === tour.loop));
+  $('route-go').textContent = tour.on ? 'stop' : mode === 'walk' ? 'walk it' : 'fly it';
+  $('route-go').disabled = !n;
+  $('route-clear').disabled = !n;
+}
+$('route').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.blur(); // or Space, which lifts the car, would press it again
+  if (b.parentElement.id === 'route-pick') map.setAdding(b.dataset.v === '1');
+  else if (b.parentElement.id === 'route-end') tour.loop = b.dataset.v === '1';
+  else if (b.dataset.i) tour.remove(Number(b.dataset.i));
+  else if (b.id === 'route-clear') tour.clear();
+  else if (tour.on) tour.stop();
+  else startRoute();
+  syncRoute();
+});
+syncRoute();
 const MOUSE_HINT = 'Click to look around with the mouse';
 // Esc and the mouse. To the browser Esc means "release the mouse", and it can
 // apply that to the very press that closed a menu, taking back a capture the
@@ -350,6 +436,7 @@ function frame(now) {
       else toast('Land first: hold Shift to descend');
     }
     if (input.hit('KeyC') && mode === 'drive') {
+      tour.stop();
       car.autopilot = !car.autopilot;
       toast(car.autopilot ? 'Cruise on' : 'Cruise off', 2);
     }
@@ -371,6 +458,15 @@ function frame(now) {
       syncSound();
     }
     if (input.hit('KeyH')) { hudHidden = !hudHidden; hud.classList.toggle('hidden', hudHidden); }
+  }
+
+  // A route in progress steers; it waits while paused, and ends when you steer
+  // yourself or get in or out of the car.
+  if (tour.on) {
+    if (!active || travelling) tour.hold();
+    else if (mode !== tour.kind) tour.stop();
+    else if (input.down(...TAKE_OVER)) { tour.stop(); toast('Route off: you have the controls', 3); }
+    else tour.update(dt);
   }
 
   sky.update(dt, camera, active && input.down('KeyT'));
@@ -419,8 +515,9 @@ function frame(now) {
   if (map.isOpen || mini.on) {
     const you = mode === 'walk' ? { x: player.pos.x, z: player.pos.z, yaw: player.yaw } : { x: car.pos.x, z: car.pos.z, yaw: car.yaw };
     const left = mode === 'walk' ? car.pos : null;
-    if (map.isOpen) map.draw(you, left, time, parked.cars);
-    mini.draw(you, left, parked.cars);
+    const plan = tour.stops.length ? { stops: tour.stops, loop: tour.loop, next: tour.on ? tour.stops.indexOf(tour.run[tour.i]) : -1, from: tour.stops.length === 1 ? you : null } : null;
+    if (map.isOpen) map.draw(you, left, time, parked.cars, plan);
+    mini.draw(you, left, parked.cars, plan);
   }
   rain.update(dt, camera, camVel, sky.night);
   // Puddles and the wet sheen follow the rain, and dry out a few seconds after it stops.
@@ -435,7 +532,9 @@ function frame(now) {
     $('clock').textContent = sky.clock();
     $('info').textContent = (place ? `${place.name} · ` : '') + (mode === 'walk'
       ? 'on foot'
-      : `${Math.round(car.speed * 3.6)} km/h · alt ${Math.round(car.pos.y)} m${car.autopilot ? ' · cruise' : ''}`);
+      : `${Math.round(car.speed * 3.6)} km/h · alt ${Math.round(car.pos.y)} m${car.autopilot ? ' · cruise' : ''}`)
+      + (tour.on ? ` · route to ${tour.next}` : '');
+    if (map.isOpen) syncRoute();
     let p = '';
     if (mode === 'walk' && carInReach()) p = '<b>E</b>get in';
     else if (mode === 'drive' && car.canExit(city) && car.speed < 2) p = '<b>E</b>step out';
@@ -466,5 +565,5 @@ prevCam.copy(camera.position);
 post.compile(scene, camera);
 $('go').textContent = 'click to wander';
 if (auto) overlay.classList.add('off');
-window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
 requestAnimationFrame(frame);

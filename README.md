@@ -42,6 +42,32 @@ lose yours, take any of them; the one you leave stays where you left it.
 You cannot walk into the water or step out of the car over it, and far out over the
 bay the car is pushed back toward the island.
 
+## Routes
+
+The game can walk or fly for you. Open the map (`M`); the Route column beside it plans
+a list of places to pass through:
+
+1. Switch "A click on a place" to **adds a stop**, then click blocks on the map, or
+   places and districts in the list. Up to eight stops; `×` takes one out.
+2. Choose what happens after the last stop: **stay there**, or **go round** (back to the
+   first stop and through them all again, until you stop it).
+3. Press **walk it** if you are on foot, **fly it** if you are in the car.
+
+With several stops the first one is where the route begins, and you are taken there
+first. With a single stop you set off from where you are. On foot the route keeps to
+the streets. In the car it goes straight from stop to stop, about 55 m up (or as high
+as you were flying when it began), and climbs over whatever is in the way.
+
+It uses the settings that are already there: the walking pace or car speed (`V`), the
+theme, the rain, the hidden display (`H`). While it runs the mouse still looks around,
+on foot Shift still runs, and in the car Space and Shift raise and lower the height it
+holds. The stop being headed for is named at the bottom of the screen, and the route is
+drawn on the map and the minimap.
+
+To take over, steer: `W` `A` `S` `D` or the arrow keys end the route at once, as does
+**stop** in the Route column, travelling by map, or getting in or out of the car. Pausing
+only holds it. The stops are remembered for next time.
+
 ## Controls
 
 | On foot | |
@@ -106,7 +132,8 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/map.js` | The island: one letter per block, district names, landmark positions |
 | `src/city.js` | Builds each block in the style of its district, streams blocks in around you, answers collision queries |
 | `src/landmarks.js`, `src/boats.js` | The moving parts: lighthouse beam, ferris wheel, boats circling the island |
-| `src/mapview.js` | The map screen (click to travel) and the minimap |
+| `src/mapview.js` | The map screen (click to travel, or to plan a route) and the minimap |
+| `src/tour.js` | Routes: finds the way along the streets, steers the walker and the car through the stops |
 | `src/materials.js` | Shaders for windows, wet streets and neon; draws the pixel-art sign atlas |
 | `src/geo.js` | Builds box geometry for the three kinds of mesh: lit, glowing, ground light pools |
 | `src/sky.js` | Day/night cycle: sky, fog, light and how many windows are lit |

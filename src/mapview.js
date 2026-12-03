@@ -2,7 +2,10 @@ import { CELL } from './config.js';
 import { SIZE, HALF, DISTRICTS, LANDMARKS, cell, coreDepth, landmarkAt } from './map.js';
 
 const FONT = 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace';
-const SEA = '#070b16', STREET = '#141a2c', CAR = '#ff9a3a', YOU = '#5fe6f0', INK = '#0a0d18';
+const SEA = '#070b16', STREET = '#141a2c', CAR = '#ff9a3a', YOU = '#5fe6f0', INK = '#0a0d18', ROUTE = '#ff5c9a';
+// CSS pixels the two columns beside the map, the gaps and the padding take up,
+// and the narrowest window all three fit in (as in index.html).
+const SIDES = 642, ROOMY = 882;
 
 // "You are here": an arrow pointing the way you face. Yaw 0 looks north and
 // positive yaw turns left, hence the minus.
@@ -44,18 +47,62 @@ function cars(g, at, u, parked, spares) {
   g.restore();
 }
 
+// A planned route: a dashed line through its stops in order, each stop's block
+// ringed and numbered. at(c) maps a block column or row (fractions allowed) to
+// canvas pixels; u is the size of one block in pixels.
+// r: { stops: [{ cx, cz }], loop, next: index of the stop being headed for or -1,
+// from: where a route with a single stop sets off from (world metres), or null }.
+function route(g, at, u, r) {
+  if (!r || !r.stops.length) return;
+  const mid = (s) => [at(s.cx + HALF + 0.5), at(s.cz + HALF + 0.5)];
+  g.save();
+  g.strokeStyle = ROUTE;
+  g.lineJoin = 'round';
+  g.lineWidth = Math.max(1.5, u * 0.11);
+  g.setLineDash([u * 0.34, u * 0.28]);
+  g.beginPath();
+  if (r.from) g.moveTo(at(r.from.x / CELL + HALF), at(r.from.z / CELL + HALF));
+  r.stops.forEach((s, i) => (i || r.from ? g.lineTo(...mid(s)) : g.moveTo(...mid(s))));
+  if (r.loop && r.stops.length > 2) g.closePath();
+  g.stroke();
+  g.setLineDash([]);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `700 ${Math.round(u * 0.46)}px ${FONT}`;
+  r.stops.forEach((s, i) => {
+    const x = at(s.cx + HALF), y = at(s.cz + HALF);
+    g.lineWidth = Math.max(1.5, u * 0.1);
+    g.strokeStyle = ROUTE;
+    g.strokeRect(x, y, u, u);
+    // The number sits on the block's corner, clear of a landmark's own number.
+    g.beginPath();
+    g.arc(x, y, u * 0.4, 0, Math.PI * 2);
+    g.fillStyle = i === r.next ? '#ffffff' : ROUTE;
+    g.fill();
+    g.lineWidth = Math.max(1, u * 0.06);
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = INK;
+    g.fillText(String(i + 1), x, y + u * 0.03);
+  });
+  g.restore();
+}
+
 // The island map: a fixed drawing of the blocks, with "you are here" on top.
-// Blocks, landmarks and district names can be clicked to travel there.
+// Blocks, landmarks and district names can be clicked: to travel there, or,
+// while a route is being planned, to add them to it as stops.
 export class MapView {
   // root: the panel to show and hide; canvas: where the island is drawn;
   // legend: an element that gets the lists of landmarks and districts;
   // tip: a line of text describing what is under the pointer;
-  // onTravel(cx, cz): called when a land block is chosen.
-  constructor(root, canvas, legend, tip, onTravel) {
+  // onPick(cx, cz): called when a land block is chosen.
+  constructor(root, canvas, legend, tip, onPick) {
     this.root = root;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.tip = tip;
+    this.legend = legend;
+    this.adding = false; // a click adds a stop to the route instead of travelling
     this.blocks = document.createElement('canvas'); // sea, blocks and landmark numbers
     this.base = document.createElement('canvas'); // the same, plus names and north
     this.isOpen = false;
@@ -71,7 +118,7 @@ export class MapView {
       const s = sums[k] || (sums[k] = { n: 0, col: 0, row: 0, list: [] });
       s.n++; s.col += col; s.row += row; s.list.push([col, row]);
     }
-    const item = (mark, name, note, color, col, row) => `<li data-col="${col}" data-row="${row}" title="Travel to ${name}">`
+    const item = (mark, name, note, color, col, row) => `<li data-col="${col}" data-row="${row}" data-name="${name}">`
       + `<i style="${color ? `background:${color}` : ''}">${mark}</i><span>${name}</span><small>${note}</small></li>`;
     const districts = Object.entries(sums).map(([k, s]) => {
       const mx = s.col / s.n, my = s.row / s.n;
@@ -87,22 +134,31 @@ export class MapView {
     };
     canvas.addEventListener('mousemove', (e) => this.point(pick(e)));
     canvas.addEventListener('mouseleave', () => this.point(null));
-    canvas.addEventListener('click', (e) => { const p = pick(e); if (p) onTravel(p[0] - HALF, p[1] - HALF); });
+    canvas.addEventListener('click', (e) => { const p = pick(e); if (p) onPick(p[0] - HALF, p[1] - HALF); });
     legend.addEventListener('click', (e) => {
       const li = e.target.closest('li[data-col]');
-      if (li) onTravel(Number(li.dataset.col) - HALF, Number(li.dataset.row) - HALF);
+      if (li) onPick(Number(li.dataset.col) - HALF, Number(li.dataset.row) - HALF);
     });
     window.addEventListener('resize', () => { this.px = 0; });
-    this.point(null);
+    this.setAdding(false);
   }
+
+  // What a click on a place does: travel there, or add it to the route.
+  setAdding(on) {
+    this.adding = on;
+    for (const li of this.legend.querySelectorAll('li')) li.title = this.say(li.dataset.name);
+    this.point(this.hover);
+  }
+
+  say(name) { return this.adding ? `Add ${name} to the route` : `Travel to ${name}`; }
 
   // Note which block the pointer is over and say where a click would lead.
   point(p) {
     this.hover = p;
     this.canvas.style.cursor = p ? 'pointer' : 'default';
-    if (!p) { this.tip.textContent = 'Click a place to travel there'; return; }
+    if (!p) { this.tip.textContent = this.adding ? 'Click a place to add a stop' : 'Click a place to travel there'; return; }
     const lm = landmarkAt(p[0] - HALF, p[1] - HALF);
-    this.tip.textContent = `Travel to ${lm ? lm.name : DISTRICTS[cell(p[0] - HALF, p[1] - HALF)].name}`;
+    this.tip.textContent = this.say(lm ? lm.name : DISTRICTS[cell(p[0] - HALF, p[1] - HALF)].name);
   }
 
   toggle(on = !this.isOpen) {
@@ -120,7 +176,10 @@ export class MapView {
   // Draw the parts that never change.
   layout() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const css = this.css = Math.max(10, Math.floor(Math.min(innerWidth * 0.56, innerHeight * 0.76) / SIZE));
+    // As wide as the columns beside it leave room for. A narrower window has
+    // no route planner, and the map takes a good half of the width.
+    const wide = innerWidth >= ROOMY ? innerWidth - SIDES : innerWidth * 0.56;
+    const css = this.css = Math.max(10, Math.floor(Math.min(wide, innerHeight * 0.76) / SIZE));
     const px = this.px = css * dpr, size = SIZE * px;
     for (const c of [this.canvas, this.blocks, this.base]) { c.width = size; c.height = size; }
     this.canvas.style.width = this.canvas.style.height = `${SIZE * css}px`;
@@ -206,7 +265,8 @@ export class MapView {
   // you: { x, z, yaw } of the walker or the car being flown.
   // parked: { x, z } of the car when it has been left somewhere, else null.
   // spares: the other cars standing around the island, each with a pos.
-  draw(you, parked, time, spares = []) {
+  // plan: the route to show, as route() above takes it; or null.
+  draw(you, parked, time, spares = [], plan = null) {
     this.ensure();
     const g = this.ctx, px = this.px, size = SIZE * px;
     const at = (v) => Math.max(px * 0.4, Math.min(size - px * 0.4, (v / CELL + HALF) * px));
@@ -221,6 +281,7 @@ export class MapView {
       g.strokeRect(col * px, row * px, px, px);
     }
     cars(g, at, px, parked, spares);
+    route(g, (c) => c * px, px, plan);
 
     const x = at(you.x), y = at(you.z);
     const pulse = (time * 0.6) % 1;
@@ -255,7 +316,7 @@ export class MiniMap {
     return on;
   }
 
-  draw(you, parked, spares = []) {
+  draw(you, parked, spares = [], plan = null) {
     if (!this.on) return;
     this.map.ensure();
     const g = this.ctx, W = this.canvas.width, px = this.map.px;
@@ -271,6 +332,7 @@ export class MiniMap {
     g.save();
     g.translate(-sx * k, -sy * k);
     cars(g, at, u, parked, spares);
+    route(g, (c) => c * u, u, plan);
     g.restore();
     arrow(g, W / 2, W / 2, you.yaw, u * 0.5);
     g.font = `700 ${Math.round(W * 0.075)}px ${FONT}`;

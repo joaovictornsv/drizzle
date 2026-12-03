@@ -54,6 +54,19 @@
   #map.off { opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0s 0.35s; }
   /* The side column keeps one width, so the map does not shift as its text changes. */
   #map > div { width: 300px; flex: none; }
+  /* The route planner: a third column, left of the map. Left out of a window too narrow for all three. */
+  #map > #route { width: 230px; order: -1; pointer-events: auto; font-size: 11px; letter-spacing: 0.1em; color: var(--dim); text-align: left; }
+  @media (max-width: 881px) { #map > #route { display: none; } }
+  #route h2 { margin: 0 0 8px; font-size: 10px; letter-spacing: 0.34em; color: var(--pink); font-weight: 500; text-transform: uppercase; }
+  #route p { margin: 0 0 14px; line-height: 1.7; min-height: 5.1em; }
+  #route .seg { margin: 6px 0 14px; }
+  #route ol { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: 18px 1fr auto; gap: 6px 10px; align-items: center; }
+  #route li { display: contents; color: var(--ink); }
+  #route li i { font-style: normal; font-weight: 700; font-size: 10px; color: #0a0d18; background: var(--pink); width: 18px; height: 18px; line-height: 18px;
+    text-align: center; border-radius: 50%; }
+  #route li.next i { background: #fff; }
+  #route li.next span { color: var(--cyan); }
+  #route li button { min-width: 0; padding: 1px 7px; }
   #map-tip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--cyan); }
   #mapc { pointer-events: auto; border: 1px solid rgba(233, 228, 245, 0.18); border-radius: 6px; box-shadow: 0 0 60px rgba(0, 0, 0, 0.6); }
   #legend { font-size: 11px; letter-spacing: 0.1em; color: var(--dim); text-align: left; max-width: 300px; }
@@ -95,16 +108,18 @@
   .sound input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   .sound output { color: var(--ink); text-align: right; }
   .sound .wide { grid-column: 2 / 4; color: var(--ink); }
-  .sound button { font: inherit; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); background: transparent;
+  .sound button, #route button { font: inherit; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); background: transparent;
     border: 1px solid rgba(233, 228, 245, 0.35); border-radius: 3px; padding: 4px 10px; cursor: pointer; min-width: 7.5em; }
-  .sound button:hover { border-color: var(--cyan); color: var(--cyan); }
-  .sound .seg { grid-column: 2 / -1; display: flex; gap: 6px; }
-  .sound .seg button { flex: 1; min-width: 0; }
+  .sound button:hover, #route button:hover { border-color: var(--cyan); color: var(--cyan); }
+  #route button:disabled { opacity: 0.4; pointer-events: none; }
+  .sound .seg { grid-column: 2 / -1; }
+  .seg { display: flex; gap: 6px; }
+  .seg button, #route .seg button { flex: 1; min-width: 0; }
   .sound .seg.wrap { flex-wrap: wrap; }
   .sound .seg.wrap button { flex: 1 0 30%; white-space: nowrap; }
   .sound .top { align-self: start; padding-top: 6px; }
-  .sound .seg button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); background: rgba(95, 230, 240, 0.14); }
-  .sound button:focus-visible, .sound input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .seg button[aria-pressed=true], #route .seg button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); background: rgba(95, 230, 240, 0.14); }
+  .sound button:focus-visible, .sound input:focus-visible, #route button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .go { animation: none; } }
 </style>
 </head>
@@ -125,6 +140,16 @@
   <div>
     <div id="legend"></div>
     <p class="mapkey"><b style="color: var(--cyan)">▲</b>you &nbsp; <b style="color: #ff9a3a">◆</b>your car &nbsp; <b style="color: #ff9a3a">●</b>parked cars<span id="map-tip"></span><kbd>M</kbd> or <kbd>Esc</kbd> close the map</p>
+  </div>
+  <div id="route">
+    <h2>Route</h2>
+    <p id="route-say"></p>
+    <span id="lbl-pick">A click on a place</span>
+    <div class="seg" id="route-pick" role="group" aria-labelledby="lbl-pick"><button type="button" data-v="0">travels</button><button type="button" data-v="1">adds a stop</button></div>
+    <ol id="route-stops"></ol>
+    <span id="lbl-end">After the last stop</span>
+    <div class="seg" id="route-end" role="group" aria-labelledby="lbl-end"><button type="button" data-v="0">stay there</button><button type="button" data-v="1">go round</button></div>
+    <div class="seg"><button type="button" id="route-go"></button><button type="button" id="route-clear">clear</button></div>
   </div>
 </div>
 
@@ -149,7 +174,7 @@
     <span>Step out (when landed)</span><kbd>E</kbd>
     <h2>Any time</h2>
     <span>Speed: slow / normal / fast</span><kbd>V</kbd>
-    <span>Map (click it to travel) / minimap</span><kbd>M / G</kbd>
+    <span>Map (travel, or plan a route) / minimap</span><kbd>M / G</kbd>
     <span>Next theme</span><kbd>L</kbd>
     <span>Let time pass (day &amp; night theme)</span><kbd>hold T</kbd>
     <span>Music: quieter / louder / mute</span><kbd>1 / 2 / N</kbd>

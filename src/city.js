@@ -940,6 +940,33 @@ export class City {
     return false;
   }
 
+  // Everything solid within pad metres of the straight line that starts at (x, z)
+  // and runs len metres along the unit direction (ux, uz): visit(box, t) for each,
+  // t being how far along the line it is first met.
+  along(x, z, ux, uz, len, pad, visit) {
+    const xe = x + ux * len, ze = z + uz * len;
+    const c0 = Math.floor((Math.min(x, xe) - pad) / CELL), c1 = Math.floor((Math.max(x, xe) + pad) / CELL);
+    const r0 = Math.floor((Math.min(z, ze) - pad) / CELL), r1 = Math.floor((Math.max(z, ze) + pad) / CELL);
+    for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      const ch = this.chunks.get(key(cx, cz));
+      if (!ch) continue;
+      for (const b of ch.colliders) {
+        let t0 = 0, t1 = len;
+        if (Math.abs(ux) < 1e-6) { if (x < b.x0 - pad || x > b.x1 + pad) continue; }
+        else {
+          const a = (b.x0 - pad - x) / ux, c = (b.x1 + pad - x) / ux;
+          t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
+        }
+        if (Math.abs(uz) < 1e-6) { if (z < b.z0 - pad || z > b.z1 + pad) continue; }
+        else {
+          const a = (b.z0 - pad - z) / uz, c = (b.z1 + pad - z) / uz;
+          t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
+        }
+        if (t0 <= t1) visit(b, t0);
+      }
+    }
+  }
+
   // Push a standing cylinder (feet at pos.y) out of walls. Mutates pos.
   collideWalker(pos, radius, height, step = 0.55) {
     const boxes = this.boxesAt(pos.x, pos.z);
