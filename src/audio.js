@@ -20,7 +20,7 @@ export class AudioSys {
     this.ctx = null;
     this.muted = false;
     // Listener settings: volume 0..1 and on/off for each of the two beds.
-    this.vol = { music: 0.8, rain: 0.55 };
+    this.vol = { music: 0.4, rain: 0.05 };
     this.on = { music: true, rain: true };
     try {
       const saved = JSON.parse(localStorage.getItem('drizzle.sound') || 'null');
