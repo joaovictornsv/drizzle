@@ -98,7 +98,8 @@ Everything is generated in code: there are no models, textures or audio files.
 | `src/parked.js` | Spare cars parked around the island |
 | `src/traffic.js`, `src/peds.js` | Sky-lane traffic, airships, pedestrians |
 | `src/audio.js` | Rain and the generative music (Web Audio) |
-| `src/main.js` | Renderer, bloom, HUD and the game loop |
+| `src/post.js` | From the scene to the screen: bloom, tone mapping and the lens (fringing, vignette, grain) |
+| `src/main.js` | Renderer, HUD and the game loop |
 
 Things to tweak first: the layout and the place names in `src/map.js` (redraw the grid
 of letters to reshape the island; rename anything in the two tables below it);

@@ -1,9 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { U, makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
 import { City } from './city.js';
 import { Sky, THEMES } from './sky.js';
@@ -18,6 +13,7 @@ import { Landmarks } from './landmarks.js';
 import { Boats } from './boats.js';
 import { MapView, MiniMap } from './mapview.js';
 import { Parked } from './parked.js';
+import { Post } from './post.js';
 import { CELL } from './config.js';
 import { cell, landmarkAt, DISTRICTS } from './map.js';
 
@@ -25,7 +21,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
 const auto = new URLSearchParams(location.search).has('auto'); // run without pointer lock (testing)
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// The scene is drawn into post.js's own buffer, so the canvas needs no depth or antialiasing.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -55,34 +52,12 @@ const parked = new Parked(scene, mats);
 const lantern = new THREE.PointLight(0xffd2e4, 0, 24, 1.0);
 scene.add(lantern);
 
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.55, 0.85);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-// Lens: slight colour fringing, vignette, grain.
-const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
-    void main(){
-      vec2 c = vUv - 0.5;
-      float r2 = dot(c, c);
-      vec2 off = c * r2 * 0.012;
-      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-      col *= 1.0 - smoothstep(0.15, 0.75, r2) * 0.6;
-      float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
-      col += (n - 0.5) * 0.03;
-      gl_FragColor = vec4(col, 1.0);
-    }`,
-});
-composer.addPass(lens);
+const post = new Post(renderer);
 
 function resize() {
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(innerWidth, innerHeight, false);
-  composer.setPixelRatio(pixelRatio);
-  composer.setSize(innerWidth, innerHeight);
+  post.resize();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -362,7 +337,6 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, raw));
   time += dt;
   U.uTime.value = time;
-  lens.uniforms.uTime.value = time;
 
   const active = !paused || auto;
   if (!active) { input.keys.clear(); input.pressed.clear(); }
@@ -472,7 +446,7 @@ function frame(now) {
   if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('on'); }
   if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('place').classList.remove('on'); }
 
-  composer.render(dt);
+  post.render(scene, camera, time);
   input.endFrame();
 
   // If the machine cannot keep up, render fewer pixels.
@@ -489,7 +463,8 @@ function frame(now) {
 city.update(player.pos.x, player.pos.z, 9999);
 player.applyCamera(camera);
 prevCam.copy(camera.position);
+post.compile(scene, camera);
 $('go').textContent = 'click to wander';
 if (auto) overlay.classList.add('off');
-window.__g = { scene, camera, renderer, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
+window.__g = { scene, camera, renderer, post, city, sky, player, car, peds, traffic, input, audio, rain, setRain, enterCar, exitCar, landmarks, boats, map, mini, parked, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach, get place() { return place; }, get mode() { return mode; }, get paused() { return paused; } };
 requestAnimationFrame(frame);

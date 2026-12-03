@@ -1,7 +1,67 @@
 import * as THREE from 'three';
 
-function finish(geo, index, vertCount) {
-  geo.setIndex(vertCount > 65535 ? new THREE.Uint32BufferAttribute(index, 1) : new THREE.Uint16BufferAttribute(index, 1));
+// A list of numbers that grows as it is written. Blocks of the city are built
+// all the time while moving, and writing straight into typed arrays is far
+// quicker than pushing to plain ones and converting them at the end.
+class Floats {
+  constructor() { this.a = new Float32Array(8192); this.n = 0; }
+
+  // Make room for k more values; returns where the first of them goes.
+  grow(k) {
+    const at = this.n;
+    this.n += k;
+    if (this.n > this.a.length) {
+      const b = new Float32Array(Math.max(this.n, this.a.length * 2));
+      b.set(this.a);
+      this.a = b;
+    }
+    return at;
+  }
+}
+
+// Finished lists are kept and handed to the next builder, so after the first
+// few blocks nothing has to grow any more.
+const spare = [];
+function floats() {
+  const f = spare.pop() || new Floats();
+  f.n = 0;
+  return f;
+}
+
+// An attribute holding a copy of what was written. The list goes back for reuse.
+function attr(f, size) {
+  spare.push(f);
+  return new THREE.BufferAttribute(f.a.slice(0, f.n), size);
+}
+
+// The four corners of a quad.
+function corners(f, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) {
+  const i = f.grow(12), a = f.a;
+  a[i] = ax; a[i + 1] = ay; a[i + 2] = az; a[i + 3] = bx; a[i + 4] = by; a[i + 5] = bz;
+  a[i + 6] = cx; a[i + 7] = cy; a[i + 8] = cz; a[i + 9] = dx; a[i + 10] = dy; a[i + 11] = dz;
+}
+
+// The same three values for each corner of a quad.
+function each(f, x, y, z) {
+  const i = f.grow(12), a = f.a;
+  a[i] = a[i + 3] = a[i + 6] = a[i + 9] = x;
+  a[i + 1] = a[i + 4] = a[i + 7] = a[i + 10] = y;
+  a[i + 2] = a[i + 5] = a[i + 8] = a[i + 11] = z;
+}
+
+function uvs(f, u0, v0, u1, v1, u2, v2, u3, v3) {
+  const i = f.grow(8), a = f.a;
+  a[i] = u0; a[i + 1] = v0; a[i + 2] = u1; a[i + 3] = v1; a[i + 4] = u2; a[i + 5] = v2; a[i + 6] = u3; a[i + 7] = v3;
+}
+
+// Everything is made of quads, four vertices in a row: two triangles each.
+function finish(geo, vertCount) {
+  const index = new (vertCount > 65535 ? Uint32Array : Uint16Array)((vertCount / 4) * 6);
+  for (let i = 0, v = 0; v < vertCount; v += 4) {
+    index[i++] = v; index[i++] = v + 1; index[i++] = v + 2;
+    index[i++] = v; index[i++] = v + 2; index[i++] = v + 3;
+  }
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeBoundingSphere();
   return geo;
 }
@@ -10,18 +70,16 @@ function finish(geo, index, vertCount) {
 // aData = (seed, surface type, window tint) and drives the facade shader.
 export class SolidBuilder {
   constructor() {
-    this.p = []; this.n = []; this.c = []; this.u = []; this.d = []; this.i = []; this.v = 0;
+    this.p = floats(); this.n = floats(); this.c = floats(); this.u = floats(); this.d = floats(); this.v = 0;
   }
 
   face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, col, s0, s1, cw, ch, seed, type, tint) {
-    this.p.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
-    this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    corners(this.p, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    each(this.n, nx, ny, nz);
     const r = col[0], g = col[1], b = col[2];
-    this.c.push(r * s0, g * s0, b * s0, r * s0, g * s0, b * s0, r * s1, g * s1, b * s1, r * s1, g * s1, b * s1);
-    this.u.push(0, 0, cw, 0, cw, ch, 0, ch);
-    this.d.push(seed, type, tint, seed, type, tint, seed, type, tint, seed, type, tint);
-    const v = this.v;
-    this.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    corners(this.c, r * s0, g * s0, b * s0, r * s0, g * s0, b * s0, r * s1, g * s1, b * s1, r * s1, g * s1, b * s1);
+    uvs(this.u, 0, 0, cw, 0, cw, ch, 0, ch);
+    each(this.d, seed, type, tint);
     this.v += 4;
   }
 
@@ -45,14 +103,16 @@ export class SolidBuilder {
     if (o.bottom) this.face(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, col, 0.6, 0.6, 1, 1, seed, 0, tint);
   }
 
+  // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('aUv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.setAttribute('aData', new THREE.Float32BufferAttribute(this.d, 3));
-    return finish(g, this.i, this.v);
+    g.setAttribute('position', attr(this.p, 3));
+    g.setAttribute('normal', attr(this.n, 3));
+    g.setAttribute('color', attr(this.c, 3));
+    g.setAttribute('aUv', attr(this.u, 2));
+    g.setAttribute('aData', attr(this.d, 3));
+    this.p = this.n = this.c = this.u = this.d = null;
+    return finish(g, this.v);
   }
 }
 
@@ -60,7 +120,7 @@ export class SolidBuilder {
 // aFx: 0 steady, (0,1) neon flicker, >= 2 slow blink.
 export class GlowBuilder {
   constructor(whiteUv) {
-    this.p = []; this.c = []; this.u = []; this.f = []; this.i = []; this.v = 0;
+    this.p = floats(); this.c = floats(); this.u = floats(); this.f = floats(); this.v = 0;
     this.wu = whiteUv[0]; this.wv = whiteUv[1];
   }
 
@@ -68,27 +128,28 @@ export class GlowBuilder {
   // direction, so it faces right x up.
   quad(cx, cy, cz, rx, rz, w, h, uv, col, fx = 0) {
     const hw = w / 2, hh = h / 2;
-    this.p.push(
+    corners(
+      this.p,
       cx - rx * hw, cy - hh, cz - rz * hw,
       cx + rx * hw, cy - hh, cz + rz * hw,
       cx + rx * hw, cy + hh, cz + rz * hw,
       cx - rx * hw, cy + hh, cz - rz * hw,
     );
-    this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
+    uvs(this.u, uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
     this.push4(col, fx);
   }
 
   push4(col, fx) {
-    for (let k = 0; k < 4; k++) { this.c.push(col[0], col[1], col[2]); this.f.push(fx); }
-    const v = this.v;
-    this.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    each(this.c, col[0], col[1], col[2]);
+    const i = this.f.grow(4), a = this.f.a;
+    a[i] = a[i + 1] = a[i + 2] = a[i + 3] = fx;
     this.v += 4;
   }
 
   flat(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, col, fx) {
-    this.p.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    corners(this.p, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
     const u = this.wu, v = this.wv;
-    this.u.push(u, v, u, v, u, v, u, v);
+    uvs(this.u, u, v, u, v, u, v, u, v);
     this.push4(col, fx);
   }
 
@@ -101,20 +162,22 @@ export class GlowBuilder {
     this.flat(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, col, fx);
   }
 
+  // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.setAttribute('aFx', new THREE.Float32BufferAttribute(this.f, 1));
-    return finish(g, this.i, this.v);
+    g.setAttribute('position', attr(this.p, 3));
+    g.setAttribute('color', attr(this.c, 3));
+    g.setAttribute('uv', attr(this.u, 2));
+    g.setAttribute('aFx', attr(this.f, 1));
+    this.p = this.c = this.u = this.f = null;
+    return finish(g, this.v);
   }
 }
 
 // Additive light pools on the ground: fake wet-street reflections.
 export class DecalBuilder {
   constructor() {
-    this.p = []; this.c = []; this.u = []; this.i = []; this.v = 0;
+    this.p = floats(); this.c = floats(); this.u = floats(); this.v = 0;
   }
 
   // clip: optional [x0, z0, x1, z1]; the pool is cut to it and keeps its falloff.
@@ -127,20 +190,20 @@ export class DecalBuilder {
     }
     const w = x1 - x0, d = z1 - z0;
     const u0 = (a0 - x0) / w, u1 = (a1 - x0) / w, v0 = (b0 - z0) / d, v1 = (b1 - z0) / d;
-    this.p.push(a0, y, b1, a1, y, b1, a1, y, b0, a0, y, b0);
-    this.u.push(u0, v1, u1, v1, u1, v0, u0, v0);
-    for (let k = 0; k < 4; k++) this.c.push(col[0], col[1], col[2]);
-    const v = this.v;
-    this.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    corners(this.p, a0, y, b1, a1, y, b1, a1, y, b0, a0, y, b0);
+    uvs(this.u, u0, v1, u1, v1, u1, v0, u0, v0);
+    each(this.c, col[0], col[1], col[2]);
     this.v += 4;
   }
 
+  // Call once: the builder is used up.
   build() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    return finish(g, this.i, this.v);
+    g.setAttribute('position', attr(this.p, 3));
+    g.setAttribute('color', attr(this.c, 3));
+    g.setAttribute('uv', attr(this.u, 2));
+    this.p = this.c = this.u = null;
+    return finish(g, this.v);
   }
 }
 
