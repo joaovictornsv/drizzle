@@ -19,11 +19,13 @@
 //   --map=<id>        which map: island (default) or village. Each has its own views and scenes
 //   --only=a,b        only these scenes, views or toggles
 //   --theme=<id>      theme to measure in (default: cyberpunk on the island, golden in the village)
+//   --hour=<n>        with --theme=cycle: the hour the clock is held at (23 is deep night, 12 midday)
 //   --profile         frames, gen: add a CPU profile, self time per function
 //   --gpu             toggle: compare GPU time of the render instead of whole-frame time
 //   --view=<name>     toggle: where to stand (island: street, downtown, skyline; village: street, lane, high; default street)
 //   --repeat=<n>      toggle: on/off pairs per item (default 3)
 //   --on=<js> --off=<js>   toggle: your own switch, JavaScript run in the page (g is window.__g)
+//   --at=<js>         shots: one more view, called `at`, as JavaScript run in the page (e.g. --at='__perf.foot(x, z, yaw, pitch)')
 //   --out=<dir>       where screenshots and --json go (default: a new temporary folder)
 //   --json            frames: also save the results as JSON
 //
@@ -162,6 +164,8 @@ async function openChrome(url) {
   const loadMs = Date.now() - t0;
   await page(PAGE_LIB);
   await run(`g.setTheme('${opt('theme', MAP === 'island' ? 'cyberpunk' : 'golden')}'); g.setRain(true);`);
+  // The cycle's clock runs by itself: hold it, so two runs show the same hour.
+  if (opt('hour')) await run(`Object.defineProperty(g.sky, 'hour', { get: () => ${Number(opt('hour'))}, set() {} });`);
   await sleep(4000); // the theme eases in, shaders finish building
   return loadMs;
 }
@@ -325,8 +329,17 @@ const VIEWS = MAP === 'village' ? {
   downtown: '__perf.foot(82, -200, -Math.PI / 2, 0.25)', // at the foot of Drizzle Tower, looking up
   skyline: '__perf.car(3, 260, 300, 0)', // hovering high over the centre
   harbour: '__perf.foot(-880, -100, Math.PI / 2, 0.1)', // on the quay by the lighthouse
+  // A street in each of the other districts, looking north along it with the district on both sides.
+  lantern: '__perf.foot(-317, -90, 0, 0.08)',
+  misty: '__perf.foot(-557, -330, 0, 0.08)',
+  dawnside: '__perf.foot(643, 70, 0, 0.08)',
+  stillwater: '__perf.foot(-77, 710, 0, 0.08)',
+  foundry: '__perf.foot(-477, 470, 0, 0.08)',
+  docks: '__perf.foot(-717, 70, 0, 0.08)',
+  border: '__perf.foot(-477, -322, 0, 0.08)', // where two meet: Misty Hollow on the left of the street, the Lantern Quarter on the right
+  garden: '__perf.foot(163, -570, 0, 0.08)',
 };
-const SHOTS_ONLY = ['harbour', 'pier']; // views that are only for pictures
+const SHOTS_ONLY = ['harbour', 'pier', 'lantern', 'misty', 'dawnside', 'stillwater', 'foundry', 'docks', 'border', 'garden', 'at']; // views that are only for pictures
 
 // What to measure in `frames`: [set up, seconds to sample, tidy up].
 const SCENES = MAP === 'village' ? {
@@ -499,7 +512,7 @@ const commands = {
 
   async shots(head) {
     console.log(head);
-    for (const [name, setup] of Object.entries(VIEWS)) {
+    for (const [name, setup] of Object.entries({ ...VIEWS, ...(opt('at') && { at: opt('at') }) })) {
       if (!wanted(name)) continue;
       // Rain streaks are random, so they are left out: the rest can be compared.
       await run(`${setup}; g.rain.mesh.material.visible = false; await __perf.wait(2500);`);

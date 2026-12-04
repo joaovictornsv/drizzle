@@ -31,12 +31,17 @@ minimap in the top-right corner; it is off to begin with.
 
 | District | What it is |
 | --- | --- |
-| Downtown | The towers in the middle, tallest at the core |
-| Lantern Quarter | The old town: neon, shopfronts, lanterns over the streets |
-| Misty Hollow, Dawnside, Stillwater | Residential: lower, warmer, tree-lined |
-| Foundry District | Industry: sheds, tanks, chimneys |
-| Old Docks | The harbour: containers, cranes, moored boats |
+| Downtown | The towers in the middle, tallest at the core: cool steel and glass, cyan and white light |
+| Lantern Quarter | The old town: neon, shopfronts, lanterns over the streets, all in warm reds and pinks |
+| Misty Hollow | Residential, lower and tree-lined: sage and blue-grey walls, soft white light |
+| Dawnside | Residential: peach and apricot walls, warm yellow light, golden trees |
+| Stillwater | Residential: pale stone and grey-teal, cool lamps, hardly any neon |
+| Foundry District | Industry: sheds, tanks, chimneys, in rust and soot under orange lamps |
+| Old Docks | The harbour: containers, cranes, moored boats, navy sheds under cold white lamps |
 | Cherry Garden, Pagoda Square | Parks |
+
+Each district has its own soft palette (`PALETTE` in `src/city.js`), so a street tells you
+where you are.
 
 Six landmarks are marked on the map: Drizzle Tower, the Lotus Hotel, the Dock
 Lighthouse, Three Chimneys, the Pagoda and the Dawn Wheel (a ferris wheel). The name of
