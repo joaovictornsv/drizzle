@@ -45,7 +45,10 @@ Needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`). A run take
      `src/village/land.js`, `town.js`, `build.js`, `kit.js`).
    - `shots --out=<dir>` before and after, then look at the pairs. Rain is hidden in
      them because it is random. Also try `--theme=sunny`: it is the brightest theme
-     and shows mistakes in tone mapping and bloom that the dark ones hide.
+     and shows mistakes in tone mapping and bloom that the dark ones hide. On the island
+     there is a street view for each district and one where two meet (`border`);
+     `--theme=cycle --hour=23` holds the day and night theme at night, and
+     `--at='__perf.foot(x, z, yaw, pitch)'` adds a view of your own.
 5. **Compare against the commit you started from** with `--ref=<commit>`, run right
    after the same command without it, and repeat the pair two or three times.
 6. Run `npm run build`, then report: what was slow, what changed, the before and
@@ -100,6 +103,10 @@ Keep these when changing nearby code; each was measured.
 - The builders in `src/geo.js` write into typed arrays that are reused from block to
   block. Plain arrays made block building about twice as slow and left more for the
   garbage collector.
+- A district's colours are chosen when its blocks are built (`PALETTE` in `src/city.js`)
+  and go into the vertices. The two that the facade shader needs, window light and the
+  street light on the lowest storeys, are looked up from its tables once a corner, in the
+  vertex shader, and handed on flat. Looked up for every pixel they cost 0.3 ms a frame.
 
 ## Measured and left alone
 
@@ -136,7 +143,7 @@ December 2026. Use them to judge whether a run looks sane, not as targets.
 | `gpu` street | 5.3 ms: scene 3.6, glow 0.9, final pass 0.9 |
 | `gen` | 0.25 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn |
-| `hash` | `10a1530` (changes whenever the city is meant to change) |
+| `hash` | `6fce3dba` (changes whenever the city is meant to change) |
 
 The village (`--map=village`), same machine. A new map is expected to measure about
 the same as the island.
@@ -148,7 +155,7 @@ the same as the island.
 | `gpu` street | 5.2 to 5.7 ms, measured in turn with the island's street at 5.6 |
 | `gen` | 0.12 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn that the later turns do not also have |
-| `hash` | `576b13bb` |
+| `hash` | `88c1bcf7` |
 
 ## Adding to the tool
 

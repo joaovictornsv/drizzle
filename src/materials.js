@@ -23,12 +23,51 @@ export const U = {
 };
 U.uLanes.value.needsUpdate = true;
 
+// Window light, for each tint a facade can ask for: [most windows, the odd one out].
+const WINDOW = [
+  [[1.0, 0.72, 0.38], [1.0, 0.45, 0.22]], // 0 warm
+  [[0.5, 0.78, 1.0], [0.9, 0.95, 1.0]], // 1 cool
+  [[0.25, 1.0, 0.8], [1.0, 0.72, 0.38]], // 2 teal
+  [[1.0, 0.35, 0.7], [0.5, 0.78, 1.0]], // 3 pink
+  [[0.95, 0.93, 0.84], [0.74, 0.86, 0.98]], // 4 soft white
+  [[1.0, 0.82, 0.42], [1.0, 0.62, 0.34]], // 5 warm yellow
+  [[0.72, 0.92, 0.88], [0.95, 0.93, 0.84]], // 6 pale aqua
+];
+// Street light washing over the lowest storeys, for each zone a builder can be set to:
+// two colours that drift into each other along the street, and a third that comes and goes.
+// A paler, dimmer wash is a quieter street. Zone 0 is the island as a whole; the rest are
+// its districts, in the order of PALETTE in city.js.
+const SPILL = [
+  [[1.0, 0.12, 0.5], [0.08, 0.7, 1.0], [1.0, 0.5, 0.12]], // 0 everywhere else: pink, cyan, orange
+  [[0.08, 0.7, 1.0], [0.2, 0.42, 1.0], [0.85, 0.3, 0.9]], // 1 Downtown: cyan, blue, a little violet
+  [[0.95, 0.16, 0.46], [0.9, 0.36, 0.16], [1.0, 0.6, 0.15]], // 2 Lantern Quarter: pink, red, gold
+  [[0.34, 0.5, 0.42], [0.38, 0.48, 0.54], [0.46, 0.52, 0.5]], // 3 Misty Hollow: pale sage and blue-grey
+  [[0.58, 0.4, 0.3], [0.56, 0.44, 0.32], [0.62, 0.38, 0.36]], // 4 Dawnside: peach and apricot
+  [[0.3, 0.44, 0.48], [0.36, 0.42, 0.5], [0.34, 0.48, 0.46]], // 5 Stillwater: stone under grey-teal
+  [[0.9, 0.42, 0.1], [0.6, 0.3, 0.12], [0.8, 0.2, 0.08]], // 6 Foundry District: sodium and furnace
+  [[0.36, 0.42, 0.56], [0.46, 0.5, 0.58], [0.32, 0.44, 0.52]], // 7 Old Docks: navy and cold white
+];
+const vec3s = (name, list) => `const vec3 ${name}[${list.length}] = vec3[${list.length}](${list.map((c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`).join(', ')});`;
+
+// The two tables are read once a corner, in the vertex shader, and handed on flat: looked up
+// for every pixel they cost about 0.3 ms a frame.
 const SOLID_PARS_V = /* glsl */ `
 attribute vec2 aUv;
 attribute vec3 aData;
 varying vec2 vUvF;
 flat varying vec3 vData;
+flat varying vec3 vWin[2];
+flat varying vec3 vSpill[3];
 varying vec3 vWPos;
+${vec3s('WINDOW', WINDOW.flat())}
+${vec3s('SPILL', SPILL.flat())}
+`;
+// aData.z is the window tint + 8 x the zone.
+const SOLID_MAIN_V = /* glsl */ `
+vUvF = aUv; vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+int zone = int(aData.z * 0.125 + 0.01), tint = int(aData.z + 0.5) - zone * 8;
+vWin[0] = WINDOW[tint * 2]; vWin[1] = WINDOW[tint * 2 + 1];
+vSpill[0] = SPILL[zone * 3]; vSpill[1] = SPILL[zone * 3 + 1]; vSpill[2] = SPILL[zone * 3 + 2];
 `;
 
 const SOLID_PARS_F = /* glsl */ `
@@ -45,6 +84,8 @@ uniform vec4 uLaneBox;
 uniform vec3 uPave[4];
 varying vec2 vUvF;
 flat varying vec3 vData;
+flat varying vec3 vWin[2];
+flat varying vec3 vSpill[3];
 varying vec3 vWPos;
 
 float h21(vec2 p) {
@@ -56,15 +97,6 @@ float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-vec3 winTint(float t, float r) {
-  vec3 warm = vec3(1.0, 0.72, 0.38);
-  vec3 cool = vec3(0.5, 0.78, 1.0);
-  vec3 teal = vec3(0.25, 1.0, 0.8);
-  vec3 pink = vec3(1.0, 0.35, 0.7);
-  vec3 base = t < 0.5 ? warm : t < 1.5 ? cool : t < 2.5 ? teal : pink;
-  vec3 alt = t < 0.5 ? vec3(1.0, 0.45, 0.22) : t < 1.5 ? vec3(0.9, 0.95, 1.0) : t < 2.5 ? warm : cool;
-  return mix(base, alt, step(0.72, r));
 }
 `;
 
@@ -119,13 +151,13 @@ const SOLID_MAIN_F = /* glsl */ `
     float floorBias = 0.3 + 1.4 * h21(vec2(id.y, sSeed * 57.0));
     float p = clamp(uLit * floorBias, 0.0, 0.95);
     float lit = step(1.0 - p, r1);
-    vec3 wc = winTint(vData.z, r2);
+    vec3 wc = mix(vWin[0], vWin[1], step(0.72, r2));
     float inten = 0.45 + 0.9 * r2;
     float tv = step(0.97, r1);
     inten *= mix(1.0, 0.65 + 0.35 * sin(uTime * (6.0 + r2 * 9.0) + r2 * 40.0), tv);
     float area = (hi.x - lo.x) * (hi.y - lo.y);
     vec3 em = wc * inten * lit * mask;
-    vec3 emAvg = winTint(vData.z, 0.0) * 0.9 * p * area;
+    vec3 emAvg = vWin[0] * 0.9 * p * area;
     totalEmissiveRadiance += mix(emAvg, em, detail) * 1.15;
     totalEmissiveRadiance += uSkyRefl * 0.22 * mask * detail * (1.0 - lit);
     diffuseColor.rgb *= mix(1.0, 0.3, mask * detail);
@@ -212,8 +244,8 @@ const SOLID_MAIN_F = /* glsl */ `
   float gy = exp(-max(vWPos.y, 0.0) / 9.0);
   float gm = 0.5 + 0.5 * sin(vWPos.x * 0.021 + vWPos.z * 0.017);
   float gm2 = 0.5 + 0.5 * sin(vWPos.x * 0.013 - vWPos.z * 0.023 + 2.0);
-  vec3 gcol = mix(vec3(1.0, 0.12, 0.5), vec3(0.08, 0.7, 1.0), gm);
-  gcol = mix(gcol, vec3(1.0, 0.5, 0.12), gm2 * 0.5);
+  vec3 gcol = mix(vSpill[0], vSpill[1], gm);
+  gcol = mix(gcol, vSpill[2], gm2 * 0.5);
   totalEmissiveRadiance += diffuseColor.rgb * gcol * gy * (0.4 + 2.6 * uNight) * uSpill;
 }
 `;
@@ -224,8 +256,7 @@ export function makeSolidMaterial() {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + SOLID_PARS_V)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vUvF = aUv; vData = aData; vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SOLID_MAIN_V);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SOLID_PARS_F)
       .replace('#include <emissivemap_fragment>', SOLID_MAIN_F);

@@ -67,10 +67,12 @@ function finish(geo, vertCount) {
 }
 
 // Lit, vertex-coloured boxes. aUv carries facade coordinates in window cells,
-// aData = (seed, surface type, window tint) and drives the facade shader.
+// aData = (seed, surface type, window tint + 8 x zone) and drives the facade shader.
+// zone: which street light washes over what is built (SPILL in materials.js); 0 unless set.
 export class SolidBuilder {
   constructor() {
     this.p = floats(); this.n = floats(); this.c = floats(); this.u = floats(); this.d = floats(); this.v = 0;
+    this.zone = 0;
   }
 
   face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, col, s0, s1, cw, ch, seed, type, tint) {
@@ -86,7 +88,7 @@ export class SolidBuilder {
   // o: { type, seed, tint, cw, ch, top, bottom, sides }
   // top: surface type for the top face, or -1 to skip it.
   box(x0, y0, z0, x1, y1, z1, col, o = {}) {
-    const type = o.type || 0, seed = o.seed || 0, tint = o.tint || 0;
+    const type = o.type || 0, seed = o.seed || 0, tint = (o.tint || 0) + this.zone * 8;
     const top = o.top === undefined ? 0 : o.top;
     if (o.sides !== false) {
       const h = y1 - y0, wx = x1 - x0, wz = z1 - z0;
