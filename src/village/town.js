@@ -203,7 +203,7 @@ function lay() {
     const a = laneAt(FRONT, i * STEP), b = laneAt(FRONT, (i + 2) * STEP), m = laneAt(FRONT, (i + 1) * STEP);
     const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz), ux = tx / l, uz = tz / l, off = KZ - FRONT.w / 2;
     const x = (a.x + b.x) / 2 - uz * off, z = (a.z + b.z) / 2 + ux * off;
-    const atPier = Math.abs(x - PIER.x) < 3.4, end = i === 0 || i + 4 >= FRONT.n, hl = l / 2 + 0.2;
+    const atPier = Math.abs(x - PIER.x) < 5, end = i === 0 || i + 4 >= FRONT.n, hl = l / 2 + 0.2;
     edge.push({ x, z, ux, uz, l, i: m });
     solid(x, z, ux, uz, hl, KZ, -4, QTOP);
     if (!atPier) solid(x - uz * (KZ - 0.25), z + ux * (KZ - 0.25), ux, uz, hl, 0.25, -4, QTOP + 0.85);
