@@ -31,7 +31,7 @@ function lay() {
   const solids = new Map(); // block -> boxes that stop you, or that you can stand on
   const houses = [];
   const feet = []; // footprints nothing else may be built on
-  const out = { items, solids, houses, moorings: [], planes: [], spots: [], lamps: [] };
+  const out = { items, solids, houses, moorings: [], planes: [], spots: [] };
 
   const add = (x, z, draw) => {
     const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
@@ -228,8 +228,6 @@ function lay() {
     if (k % 3 === 1) add(e.x, e.z, (B) => { B.at(e.x, QTOP, e.z, e.ux, e.uz); B.T.box(-0.18, 0, KZ - 1.2, 0.18, 0.55, KZ - 0.84, IRON); B.T.box(-0.26, 0.55, KZ - 1.28, 0.26, 0.68, KZ - 0.76, IRON, { bottom: true }); });
     if (k % 6 === 3 && Math.abs(e.x - PIER.x) > 5) {
       add(e.x, e.z, (B) => { B.at(e.x, QTOP + 0.85, e.z, e.ux, e.uz); lampPost(B, 0, 0, KZ - 0.25, 3.2); });
-      const [lx, lz] = at(0, KZ - 0.25);
-      out.lamps.push({ x: lx, z: lz });
     }
     if (k % 8 === 6) add(e.x, e.z, (B) => { B.at(e.x, QTOP, e.z, e.ux, e.uz); bench(B.T, 0, 0, KZ - 1.6); });
     if (k % 4 === 2 && Math.abs(e.x - PIER.x) > 8) {
@@ -286,7 +284,6 @@ function lay() {
         }
         if (Math.round((za - z0) / 6) % 3 === 1) { B.at(0, 0, 0); lampPost(B, x + hw - 0.25, DECK, za + 3, 3); }
       });
-      if (Math.round((za - z0) / 6) % 3 === 1) out.lamps.push({ x: x + hw - 0.25, z: za + 3 });
     }
     add(x, z1 - 4, (B) => { B.at(x, DECK, z1 - 5, 1, 0); bench(B.T, -2.6, 0, 3.6); gear(B.T.at(x + 2.8, DECK, z1 - 3, 1, 0), 'crates', makeRng(5)); });
     out.spots.push({ kind: 'angler', x: x + 1.2, z: z1 - 0.7, y: DECK, yaw: Math.PI }, { kind: 'angler', x: x - 3.4, z: z1 - 0.7, y: DECK, yaw: Math.PI }, { kind: 'cat', x: x + 3.9, z: z1 - 6.5, y: DECK, yaw: 1 });
@@ -317,7 +314,6 @@ function lay() {
           if (nn % 4 === 2) lampPost(B, 0, 2.3, -2.6, 3);
         });
         solid(x - uz * 2.85, z + ux * 2.85, ux, uz, l / 2 + 0.3, 0.35, 2, 3.25);
-        if (nn % 4 === 2) out.lamps.push({ x: x + uz * 2.6, z: z - ux * 2.6 });
         px = qx; pz = qz;
       }
     }
