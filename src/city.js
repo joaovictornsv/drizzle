@@ -581,23 +581,54 @@ function park(B) {
 // ---------------------------------------------------------------------------
 // Industry and harbour
 
-// Warehouse: a plain hall with a ribbed roof, a strip of high windows and a
-// lit loading door.
+// Warehouse: a plain hall with a ribbed roof, a strip of high windows, and lit
+// loading doors on the walls that face a street.
 function shed(B, x0, z0, x1, z1, h) {
-  const { S, G, D, rng, cols } = B;
-  const wall = scale(rng.pick(B.pal.walls), rng.range(0.8, 1.1)), dark = scale(wall, 0.6), light = B.lamp;
+  const { S, rng, cols } = B;
+  const wall = scale(rng.pick(B.pal.walls), rng.range(0.8, 1.1)), dark = scale(wall, 0.6);
   const top = SLAB_H + h;
   S.box(x0, SLAB_H, z0, x1, top - 3, z1, wall, { top: -1 });
   S.box(x0, top - 3, z0, x1, top, z1, wall, { type: 2, seed: rng(), tint: 0, cw: 5, ch: 3 });
   cols.push({ x0, x1, z0, z1, y0: 0, y1: top });
   for (let x = x0 + 0.5; x + 2 < x1; x += 5) S.box(x, top, z0 + 0.5, x + 2, top + 1.1, z1 - 0.5, dark);
-  const fr = frame(x0, z0, x1, z1, rng.int(0, 3));
-  if (fr.w > 9) {
-    const u = rng.range(2, fr.w - 6);
-    glowOn(G, fr, u, u + 4, SLAB_H + 0.1, SLAB_H + 3.6, 0, 0.06, scale(light, 0.3));
-    glowOn(G, fr, u + 1.6, u + 2.4, SLAB_H + 4.4, SLAB_H + 4.7, 0, 0.5, scale(light, 2.2));
-    decalOn(D, fr, u - 3, u + 7, -1, 9, SLAB_H + 0.05, scale(light, 0.4), SLAB_RECT);
+  let lit = 0;
+  for (let f = 0; f < 4; f++) {
+    const fr = frame(x0, z0, x1, z1, f);
+    if (fr.street < 5) lit += litWall(B, fr);
   }
+  if (!lit) litWall(B, frame(x0, z0, x1, z1, rng.int(0, 3)));
+}
+
+// Flat glowing panel on a wall: two triangles, where a box would take twelve.
+const WHITE_QUAD = [WHITE_UV[0], WHITE_UV[1], WHITE_UV[0], WHITE_UV[1]];
+function glowFace(G, fr, u0, u1, y0, y1, col) {
+  const u = (u0 + u1) / 2;
+  G.quad(fx(fr, u, 0.05), (y0 + y1) / 2, fz(fr, u, 0.05), fr.tx, fr.tz, u1 - u0, y1 - y0, WHITE_QUAD, col);
+}
+
+// One or two roll-up doors glowing softly, each with a lamp over it, and a short
+// row of lit office windows beside them. Returns 1 if the wall had room.
+function litWall(B, fr) {
+  const { G, D, rng } = B, light = B.lamp;
+  const doors = fr.w > 24 ? 2 : 1;
+  const wins = Math.min(rng.int(2, 4), Math.floor((fr.w - 4 - doors * 7) / 1.9));
+  const len = doors * 7 + (wins >= 2 ? wins * 1.9 + 2 : 0);
+  if (fr.w < len + 2) return 0;
+  let u = rng.range(2, fr.w - len);
+  const parts = Array(doors).fill(0);
+  if (wins >= 2) rng.chance(0.5) ? parts.unshift(wins) : parts.push(wins);
+  for (const n of parts) {
+    if (n) {
+      for (let i = 0; i < n; i++) glowFace(G, fr, u + i * 1.9, u + i * 1.9 + 1.4, SLAB_H + 2, SLAB_H + 3, scale(light, 0.5));
+      u += n * 1.9 + 2;
+    } else {
+      glowFace(G, fr, u, u + 4, SLAB_H + 0.1, SLAB_H + 3.6, scale(light, 0.3));
+      glowOn(G, fr, u + 1.6, u + 2.4, SLAB_H + 4.4, SLAB_H + 4.7, 0, 0.5, scale(light, 2.2));
+      decalOn(D, fr, u - 3, u + 7, -1, 9, SLAB_H + 0.05, scale(light, 0.4), SLAB_RECT);
+      u += 7;
+    }
+  }
+  return 1;
 }
 
 function tank(B, x, z, r, h) {
@@ -620,23 +651,65 @@ function stack(B, x, z, w, h) {
   G.box(x - 0.5, h + 3, z - 0.5, x + 0.5, h + 4, z + 0.5, RED_LIGHT, 2 + rng());
 }
 
-// Shipping containers stacked in rows inside rect r = [x0, z0, x1, z1].
+// Shipping containers in blocks of two rows by three, stacked maxH - 1 to maxH
+// high, with lanes between the blocks, inside rect r = [x0, z0, x1, z1].
 function containers(B, r, maxH) {
   const { S, rng, cols } = B, CONTAINER = B.pal.boxes;
   const alongX = r[2] - r[0] >= r[3] - r[1];
-  const L = 6.2, W = 2.6, H = 2.6;
+  const L = 6.2, W = 2.6, H = 2.6, LANE = 4;
   const [u0, u1, v0, v1] = alongX ? [r[0], r[2], r[1], r[3]] : [r[1], r[3], r[0], r[2]];
-  let row = 0;
-  for (let v = v0 + 0.5; v + W <= v1; v += W + 0.25, row++) {
-    if (row % 3 === 2) continue; // aisle
-    for (let u = u0 + 0.5; u + L <= u1; u += L + 0.4) {
-      if (rng.chance(0.25)) continue;
-      const n = rng.int(1, maxH);
+  for (let v = v0 + 0.5, row = 0; v + W <= v1; v += W + (row % 2 ? LANE : 0.25), row++) {
+    for (let u = u0 + 0.5, slot = 0; u + L <= u1; u += L + (slot % 3 === 2 ? LANE : 0.4), slot++) {
+      const n = rng.int(Math.max(1, maxH - 1), maxH);
       const [x0, z0, x1, z1] = alongX ? [u, v, u + L, v + W] : [v, u, v + W, u + L];
-      for (let k = 0; k < n; k++) S.box(x0, SLAB_H + k * H, z0, x1, SLAB_H + (k + 1) * H - 0.06, z1, scale(rng.pick(CONTAINER), rng.range(0.7, 1.1)), { bottom: k > 0 });
+      // Faces hidden by the container above or below are left out.
+      for (let k = 0; k < n; k++) S.box(x0, SLAB_H + k * H, z0, x1, SLAB_H + (k + 1) * H - 0.06, z1, scale(rng.pick(CONTAINER), rng.range(0.7, 1.1)), { top: k < n - 1 ? -1 : 0 });
       cols.push({ x0, x1, z0, z1, y0: 0, y1: SLAB_H + n * H });
     }
   }
+}
+
+// A few small things left out in a yard: pallets, barrels or a parked truck.
+// Each keeps 2 m from everything else, so alleys and doors stay clear.
+function yard(B) {
+  const { rng, cols } = B, a = B0 + 4, b = B1 - 4;
+  for (let left = rng.int(2, 3), t = 0; left > 0 && t < 12; t++) {
+    const kind = rng.int(0, 2), alongX = rng.chance(0.5);
+    const [L, W] = [[2.6, 1.3], [2, 2], [11, 2.6]][kind];
+    const w = alongX ? L : W, d = alongX ? W : L;
+    const x0 = rng.range(a, b - w), z0 = rng.range(a, b - d), x1 = x0 + w, z1 = z0 + d;
+    if (cols.some((c) => c.y1 > SLAB_H && x0 < c.x1 + 2 && x1 > c.x0 - 2 && z0 < c.z1 + 2 && z1 > c.z0 - 2)) continue;
+    [pallets, barrels, truck][kind](B, x0, z0, x1, z1, alongX);
+    left--;
+  }
+}
+
+// Two stacks of pallets side by side.
+function pallets(B, x0, z0, x1, z1, alongX) {
+  const { S, rng, cols } = B, hs = [rng.range(0.4, 1.3), rng.range(0.4, 1.3)];
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const stacks = alongX ? [[x0, z0, mx - 0.1, z1], [mx + 0.1, z0, x1, z1]] : [[x0, z0, x1, mz - 0.1], [x0, mz + 0.1, x1, z1]];
+  stacks.forEach(([a0, b0, a1, b1], i) => S.box(a0, SLAB_H, b0, a1, SLAB_H + hs[i], b1, scale(WOOD, 1.4)));
+  cols.push({ x0, x1, z0, z1, y0: 0, y1: SLAB_H + Math.max(...hs) });
+}
+
+function barrels(B, x0, z0, x1, z1) {
+  const { S, rng, cols } = B, col = rng.pick(B.pal.boxes);
+  for (const [dx, dz] of [[0, 0], [1.05, 0.15], [0.35, 1.1]]) S.box(x0 + dx, SLAB_H, z0 + dz, x0 + dx + 0.75, SLAB_H + 0.95, z0 + dz + 0.75, scale(col, rng.range(0.8, 1.1)));
+  cols.push({ x0, x1, z0, z1, y0: 0, y1: SLAB_H + 0.95 });
+}
+
+// A truck parked with its trailer: a cab at one end, a tall box behind it.
+function truck(B, x0, z0, x1, z1, alongX) {
+  const { S, rng, cols } = B, front = rng.chance(0.5);
+  const cab = rng.pick(B.pal.boxes), box = scale(rng.pick(B.pal.walls), 1.2);
+  const part = (s0, s1, h, col) => {
+    const r = alongX ? [x0 + s0, z0 + 0.05, x0 + s1, z1 - 0.05] : [x0 + 0.05, z0 + s0, x1 - 0.05, z0 + s1];
+    S.box(r[0], SLAB_H + 0.5, r[1], r[2], SLAB_H + h, r[3], col, { bottom: true });
+    cols.push({ x0: r[0], x1: r[2], z0: r[1], z1: r[3], y0: 0, y1: SLAB_H + h });
+  };
+  part(front ? 0 : 8.6, front ? 2.4 : 11, 2.9, cab);
+  part(front ? 2.8 : 0, front ? 11 : 8.2, 3.6, box);
 }
 
 function floodlight(B, x, z, h = 16) {
@@ -681,8 +754,13 @@ function halves(rng) {
 function industrial(B) {
   const { rng } = B;
   const a = B0 + 3, b = B1 - 3, m = CELL / 2, R = halves(rng);
-  let r = R(a, m - 2, a, b);
-  shed(B, r[0], r[1], r[2], r[3], rng.range(9, 15));
+  // Two or three sheds of their own heights, a service alley between each.
+  const n = rng.int(2, 3), alley = 4.5, len = (b - a - alley * (n - 1)) / n;
+  for (let i = 0; i < n; i++) {
+    const v0 = a + i * (len + alley);
+    const r = R(a, m - 2 - (rng.chance(0.35) ? 7 : 0), v0, v0 + len);
+    shed(B, r[0], r[1], r[2], r[3], rng.range(7, 15));
+  }
   const kind = rng.int(0, 2);
   if (kind === 0) {
     for (const u of [m + 9, m + 22]) for (const v of [a + 9, m, b - 9]) {
@@ -691,7 +769,7 @@ function industrial(B) {
       tank(B, p[0], p[1], rng.range(3.5, 5), rng.range(8, 16));
     }
   } else if (kind === 1) {
-    r = R(m + 2, b, a, m + 4);
+    const r = R(m + 2, b, a, m + 4);
     shed(B, r[0], r[1], r[2], r[3], rng.range(8, 12));
     const p = R(m + 15, m + 15, b - 10, b - 10);
     stack(B, p[0], p[1], 2.2, rng.range(38, 62));
@@ -700,6 +778,7 @@ function industrial(B) {
     const p = R(m + 1, m + 1, m, m);
     floodlight(B, p[0], p[1]);
   }
+  yard(B);
 }
 
 function harbour(B) {
@@ -710,7 +789,7 @@ function harbour(B) {
   if (rng.chance(0.65)) {
     const p = R(m + 14, m + 14, m, m);
     crane(B, p[0], p[1], dx, dz);
-    containers(B, R(m + 2, b, a, a + 14), 3);
+    containers(B, R(m + 2, b, a, a + 14), 4);
   } else {
     const r = R(m + 2, b, a + 2, b - 14);
     shed(B, r[0], r[1], r[2], r[3], rng.range(10, 14));
