@@ -11,6 +11,8 @@ const ASPHALT = lin(0x23252c);
 const GRASS = lin(0x2c4a3a);
 const WOOD = lin(0x4a3628);
 const METAL = lin(0x30343c);
+const CHASSIS = lin(0x18181c);
+const GLASS = lin(0x26323c);
 // Window cell size in metres for each facade type.
 const CELLS = { 1: [2.2, 3.2], 2: [4.0, 3.4], 3: [2.4, 3.3], 4: [1.4, 1.6] };
 const SLAB_RECT = [B0, B0, B1, B1];
@@ -699,17 +701,21 @@ function barrels(B, x0, z0, x1, z1) {
   cols.push({ x0, x1, z0, z1, y0: 0, y1: SLAB_H + 0.95 });
 }
 
-// A truck parked with its trailer: a cab at one end, a tall box behind it.
+// A truck parked with its trailer: a cab with dark glass round its top at one end,
+// a tall box behind it, both on a dark chassis that stands in for the wheels.
 function truck(B, x0, z0, x1, z1, alongX) {
   const { S, rng, cols } = B, front = rng.chance(0.5);
   const cab = rng.pick(B.pal.boxes), box = scale(rng.pick(B.pal.walls), 1.2);
-  const part = (s0, s1, h, col) => {
-    const r = alongX ? [x0 + s0, z0 + 0.05, x0 + s1, z1 - 0.05] : [x0 + 0.05, z0 + s0, x1 - 0.05, z0 + s1];
-    S.box(r[0], SLAB_H, r[1], r[2], SLAB_H + h, r[3], col);
-    cols.push({ x0: r[0], x1: r[2], z0: r[1], z1: r[3], y0: 0, y1: SLAB_H + h });
-  };
-  part(front ? 0 : 8.6, front ? 2.4 : 11, 2.9, cab);
-  part(front ? 2.8 : 0, front ? 11 : 8.2, 3.6, box);
+  // Rect from s0 to s1 along the truck, inset by `side` from its sides.
+  const rect = (s0, s1, side) => (alongX ? [x0 + s0, z0 + side, x0 + s1, z1 - side] : [x0 + side, z0 + s0, x1 - side, z0 + s1]);
+  const slab = (r, y0, y1, col, o) => S.box(r[0], y0, r[1], r[2], y1, r[3], col, o);
+  const BED = SLAB_H + 0.75;
+  slab(rect(0.4, 10.6, 0.4), SLAB_H, BED, CHASSIS);
+  const c = rect(front ? 0 : 8.6, front ? 2.4 : 11, 0.05), t = rect(front ? 2.8 : 0, front ? 11 : 8.2, 0.05);
+  slab(c, BED, SLAB_H + 2.1, cab, { bottom: true });
+  slab(rect(front ? 0.06 : 8.66, front ? 2.34 : 10.94, 0.11), SLAB_H + 2.1, SLAB_H + 2.9, GLASS);
+  slab(t, BED, SLAB_H + 3.6, box, { bottom: true });
+  cols.push({ x0: c[0], x1: c[2], z0: c[1], z1: c[3], y0: 0, y1: SLAB_H + 2.9 }, { x0: t[0], x1: t[2], z0: t[1], z1: t[3], y0: 0, y1: SLAB_H + 3.6 });
 }
 
 function floodlight(B, x, z, h = 16) {
