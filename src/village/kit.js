@@ -74,7 +74,7 @@ export const ROOFS = [0xb5533a, 0xc2643f, 0xa84a3a, 0xcc7248, 0x9a4a3c, 0xbd5a3c
 export const WOODWORK = [0x2f6b5a, 0x2f5a8a, 0x8a3a3a, 0x6a4a2e, 0xe8e2d4, 0x3a7a8a, 0xd9a13a].map((c) => paint(c, 0.8));
 export const STRIPES = [0xc8483c, 0x2f6a9a, 0x3f8a6a, 0xe0a030, 0x7a4a9a].map((c) => paint(c, 0.85));
 export const FLOWERS = [0xe0507a, 0xf0a030, 0xd8402c, 0xf0e060, 0xc060c0, 0xf5f0f0].map((c) => paint(c, 0.9));
-export const STONE = paint(0xa39c8c), STONE_DARK = paint(0x7c766a), COBBLE = paint(0xa89e8e, 0.75), PAVING = paint(0xb8ae9a, 0.75);
+export const STONE = paint(0xa39c8c), STONE_DARK = paint(0x7c766a), ROCK = paint(0xa59c8c), COBBLE = paint(0xa89e8e, 0.75), PAVING = paint(0xb8ae9a, 0.75);
 export const WOOD = paint(0x8a6a48), WOOD_DARK = paint(0x5a4432), WOOD_GREY = paint(0x9a8e7c), IRON = paint(0x30343c), WHITE = paint(0xf5f0e6), CREAM = paint(0xf3e3c3);
 export const EARTH = paint(0x9a8262), TERRACOTTA = paint(0xb5653a), ROPE = paint(0xc8b078), NET = paint(0x3f7a7a), NET_RED = paint(0x9a4a3a);
 export const LEAF = [0x5d7a3c, 0x6a8a44, 0x4f6f3a, 0x7a8a52].map((c) => paint(c)), CYPRESS = [0x2f4a36, 0x35523a].map((c) => paint(c));

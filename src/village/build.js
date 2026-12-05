@@ -7,7 +7,7 @@ import { CELL } from '../config.js';
 import { valueNoise } from '../rng.js';
 import { WHITE_UV } from '../materials.js';
 import { SEA, NODE, N, LANES, heights, openSea, edgeY, groundY, kinds } from './land.js';
-import { Solid, Glow, Pools, paint, COBBLE, STONE, EARTH, WOOD_GREY } from './kit.js';
+import { Solid, Glow, Pools, paint, COBBLE, STONE, EARTH, WOOD_GREY, ROCK } from './kit.js';
 import { plan, key } from './town.js';
 
 export const VIEW_R = 9; // blocks kept built round you: the bay is seen whole from the hill
@@ -15,7 +15,7 @@ const NEAR_R = 3.3; // blocks within which the small things are drawn: shutters,
 const POOL_R = 5.2; // and the pools of light under the lamps
 
 const GRASS = paint(0x7d9a4e), GRASS_DRY = paint(0xa8a862), SAND = paint(0xead9ae), SAND_WET = paint(0xb09c78);
-const ROCK = paint(0xa59c8c), ROCK_DARK = paint(0x6c665c);
+const ROCK_DARK = paint(0x6c665c);
 export const DEEP = [0.07, 0.3, 0.44], SHALLOW = [0.2, 0.56, 0.5]; // the sea far out, and over sand
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

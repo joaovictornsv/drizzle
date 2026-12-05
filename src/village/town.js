@@ -7,7 +7,7 @@ import { QUAY, STEP, LANES, FRONT, ROWS, CHAPEL, LIGHT, PIER, MARKET, shore, gro
 import {
   makeRng, scale, roof, spire, awning, cypress, tree, lampPost, paint, FLOOR, WIN_W,
   WALLS, ROOFS, WOODWORK, STRIPES, FLOWERS, STONE, STONE_DARK, PAVING, WOOD, WOOD_DARK, WOOD_GREY, IRON, WHITE, CREAM,
-  TERRACOTTA, ROPE, NET, NET_RED, LEAF, LAMP, WINDOW,
+  TERRACOTTA, ROPE, NET, NET_RED, LEAF, LAMP, WINDOW, ROCK,
 } from './kit.js';
 import { sign } from './signs.js';
 
@@ -378,7 +378,7 @@ function lay() {
   // Its own random numbers, so that nothing laid out after it moves.
   {
     const r = makeRng(616), P = LANES.find((l) => l.id === 'cliff'), len = (P.n - 1) * STEP;
-    // Which side of the path the sea is on: (sx, sz) times a lane's direction (tx, tz) points seaward.
+    // side: 1 if the sea is to the right of the way the path runs, -1 if to the left (as in row()).
     const m = laneAt(P, len / 2), side = inland(m.x - m.tz, m.z + m.tx) < inland(m.x + m.tz, m.z - m.tx) ? 1 : -1;
     const seaward = (at) => [-at.tz * side, at.tx * side];
 
@@ -427,8 +427,8 @@ function lay() {
     }
 
     // Short lantern posts on the landward side, the middle one at the lookout.
-    for (const t of [0.2, 0.6, 0.85]) {
-      const at = laneAt(P, len * t + (t === 0.6 ? 4 : 0)), [sx, sz] = seaward(at), off = -(P.w / 2 + 0.5), x = at.x + sx * off, z = at.z + sz * off, y = groundY(x, z);
+    for (const s of [len * 0.2, look + 4, len * 0.85]) {
+      const at = laneAt(P, s), [sx, sz] = seaward(at), off = -(P.w / 2 + 0.5), x = at.x + sx * off, z = at.z + sz * off, y = groundY(x, z);
       solid(x, z, 1, 0, 0.12, 0.12, y, y + 2.6);
       add(x, z, (B) => { B.at(x, y, z); lampPost(B, 0, 0, 0, 2.2); });
     }
@@ -721,14 +721,13 @@ function gorse(T, s, r) {
   T.box(-s, -0.3, -s * 0.8, s, s * 0.5, s * 0.8, g);
   T.box(-s * 0.7, s * 0.5, -s * 0.55, s * 0.6, s * 0.8, s * 0.5, g);
   for (let k = 0; k < 4; k++) {
-    const x = r.range(-s * 0.7, s * 0.3), z = r.range(-s * 0.55, s * 0.2), w = r.range(0.25, 0.4), top = x > -s * 0.7 && x + w < s * 0.6 && z + w < s * 0.5;
-    T.box(x, s * (top ? 0.8 : 0.5), z, x + w, s * (top ? 0.8 : 0.5) + 0.14, z + w, GORSE, { bottom: true });
+    const w = r.range(0.25, 0.4), x = r.range(-s * 0.7, s * 0.6 - w), z = r.range(-s * 0.55, s * 0.5 - w);
+    T.box(x, s * 0.8, z, x + w, s * 0.8 + 0.14, z + w, GORSE, { bottom: true });
   }
 }
 
 // Rock in the world's frame: an eight-sided prism near enough (two squares w across, one
 // turned an eighth) round (x, z) from y0 up to y1, the first square turned by a.
-const ROCK = paint(0xa59c8c);
 function crag(S, x, z, y0, y1, w, col, a, top = 0) {
   for (const t of [a, a + Math.PI / 4]) {
     S.at(x, 0, z, Math.cos(t), Math.sin(t));
@@ -754,6 +753,7 @@ function stack(S, px, pz, w, h, r) {
     const last = k + 2 === cuts.length;
     crag(S, px + x, pz + z, cuts[k], cuts[k + 1], ww, k ? scale(c, r.range(0.92, 1.08)) : scale(c, 0.6), r.range(0, 0.8), last ? -1 : 0);
     if (last) crag(S, px + x, pz + z, h, h + 0.5, ww * 0.92, scale(PINE, 1.3), 0.2);
+    // The foot is worn narrower by the sea; above it each length is w or a little less, then narrower again.
     x += r.range(-0.4, 0.4); z += r.range(-0.4, 0.4); ww = (k ? ww : w) * r.range(0.82, 1.02);
   }
   S.at(px, 0, pz);
