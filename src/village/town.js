@@ -100,9 +100,10 @@ function lay() {
     const ridge = rng.chance(o.front) ? 'z' : 'x';
     let wall = rng.pick(WALLS);
     const last = houses[houses.length - 1];
-    if (last && last.wall === wall) wall = rng.pick(WALLS);
+    // Compared by value: WALLS lists white twice.
+    while (last && String(last.paint) === String(wall)) wall = rng.pick(WALLS);
     const h = {
-      ...f, y0, down, floors, ridge, yb: Math.min(f.lo, y0 - down * FLOOR) - 0.8,
+      ...f, paint: wall, y0, down, floors, ridge, yb: Math.min(f.lo, y0 - down * FLOOR) - 0.8,
       rise: (ridge === 'x' ? f.hz : f.hx) * rng.range(0.55, 0.8), wall: scale(wall, rng.range(0.9, 1.05)),
       roof: scale(rng.chance(0.86) ? rng.pick(ROOFS) : SLATE, rng.range(0.85, 1.1)), trim: rng.pick(WOODWORK), shut: rng.chance(0.72) ? rng.pick(WOODWORK) : null,
       door: 0, seed: rng(), chimney: rng.chance(0.7), flowers: rng.chance(0.45) ? rng.pick(FLOWERS) : null, lantern: rng.chance(o.lantern ?? 0.3),
