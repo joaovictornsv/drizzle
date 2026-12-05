@@ -362,12 +362,72 @@ function lay() {
     lanesNear(x, z, 3.6, () => { clear = false; });
     if (!clear || feet.some((f) => inFoot(f, x, z, 1.7))) continue;
     const kind = rng.chance(town ? 0.35 : 0.18) ? 'cypress' : 'tree', size = rng.range(0.8, 1.25) * (x > 190 && d < 120 ? 0.75 : 1), seed = rng();
+    if (x < -215 && d < 70) continue; // the cliff top has its own wind-bent pines (below); skipped here, not earlier, so every other tree stays where it was
     feet.push({ x, z, ux: 1, uz: 0, hx: 1.1, hz: 1.1 });
     solid(x, z, 1, 0, 0.22, 0.22, y - 1, y + 2.4);
     add(x, z, (B) => {
       const r2 = makeRng(Math.floor(seed * 1e9));
       if (kind === 'cypress') cypress(B.S.at(0, 0, 0), x, y, z, r2.range(6, 10) * size, r2); else tree(B.S.at(0, 0, 0), x, y, z, r2, size);
     });
+  }
+
+  // --- the cliff path -------------------------------------------------------------
+  // A dry-stone wall along its seaward side, pines bent by the wind, gorse, a few
+  // boulders on the grass, and sea stacks standing in the water below the cliff.
+  // Its own random numbers, so that nothing laid out after it moves.
+  {
+    const r = makeRng(616), P = LANES.find((l) => l.id === 'cliff'), len = (P.n - 1) * STEP;
+    // Which side of the path the sea is on: (sx, sz) times a lane's direction (tx, tz) points seaward.
+    const m = laneAt(P, len / 2), side = inland(m.x - m.tz, m.z + m.tx) < inland(m.x + m.tz, m.z - m.tx) ? 1 : -1;
+    const seaward = (at) => [-at.tz * side, at.tx * side];
+
+    // The wall: a run of short pieces a metre off the path, each from the ground to a sloping top.
+    const gaps = [len * 0.24, len * 0.72];
+    let run = [];
+    const lay = () => {
+      for (let k = 0; k + 1 < run.length; k++) wallPiece(run[k], run[k + 1], k === 0, k + 2 === run.length, r());
+      run = [];
+    };
+    const wallPiece = (a, b, capA, capB, seed) => {
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l;
+      const x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+      solid(x, z, ux, uz, l / 2, WALL_T, Math.min(a.y, b.y) - 0.6, Math.max(a.y, b.y) + WALL_H);
+      feet.push({ x, z, ux, uz, hx: l / 2, hz: WALL_T });
+      add(x, z, (B) => { B.at(0, 0, 0); wall(B.S, a, b, capA, capB, seed); });
+    };
+    for (let s = 6; s < len - 18; s += STEP) {
+      if (gaps.some((g) => Math.abs(s - g) < 2)) { lay(); continue; }
+      const at = laneAt(P, s), [sx, sz] = seaward(at), off = P.w / 2 + 0.9, x = at.x + sx * off, z = at.z + sz * off;
+      run.push({ x, z, y: groundY(x, z) });
+    }
+    lay();
+
+    // Pines leaning away from the sea, near the path on either side.
+    for (const [f, off] of [[0.3, 7], [0.45, -6], [0.66, 9], [0.82, -5]]) {
+      const at = laneAt(P, len * f), [sx, sz] = seaward(at), x = at.x + sx * off, z = at.z + sz * off, y = groundY(x, z);
+      const h = r.range(6.5, 8.5), seed = r();
+      feet.push({ x, z, ux: 1, uz: 0, hx: 1.2, hz: 1.2 });
+      solid(x, z, 1, 0, 0.25, 0.25, y - 1, y + 3);
+      add(x, z, (B) => { B.at(x, y, z, -sx, -sz); bentPine(B.S, h, makeRng(Math.floor(seed * 1e9))); });
+    }
+    // Gorse in low clumps, and boulders out on the grass.
+    for (let k = 0; k < 40; k++) {
+      const rock = k % 4 === 0, at = laneAt(P, r.range(10, len - 20)), [sx, sz] = seaward(at), off = (rock ? r.range(6, 22) : r.range(3, 10)) * (r.chance(0.6) ? 1 : -1);
+      const s = rock ? r.range(1.2, 2.2) : r.range(0.7, 1.1), a = r.range(0, 3.14);
+      const f = { x: at.x + sx * off, z: at.z + sz * off, ux: Math.cos(a), uz: Math.sin(a), hx: s, hz: s * 0.8 };
+      if (!fits(f, rock ? 3 : 1.5)) continue;
+      feet.push(f);
+      const y = groundY(f.x, f.z), seed = r();
+      solid(f.x, f.z, f.ux, f.uz, f.hx, f.hz, y - 1, y + s * (rock ? 1.1 : 0.8));
+      add(f.x, f.z, (B) => { if (rock) boulder(B.S, f.x, y, f.z, s, makeRng(Math.floor(seed * 1e9))); else gorse(B.at(f.x, y, f.z, f.ux, f.uz).T, s, makeRng(Math.floor(seed * 1e9))); });
+    }
+
+    // Sea stacks off the cliff, foam round their feet.
+    for (const [x0, d, h, w] of [[-262, -18, 26, 5.5], [-286, -40, 17, 4.2], [-305, -60, 11, 3.4]]) {
+      const p = shore(x0, d), seed = r();
+      solid(p.x, p.z, 1, 0, w, w, -6, h);
+      add(p.x, p.z, (B) => stack(B.S, p.x, p.z, w, h, makeRng(Math.floor(seed * 1e9))));
+    }
   }
 
   // Washing hung across the lanes, where houses face each other.
@@ -582,6 +642,89 @@ function bench(T, x, y, z) {
   T.box(x - 1, y + 0.4, z - 0.25, x + 1, y + 0.48, z + 0.25, WOOD);
   T.box(x - 1, y + 0.48, z - 0.25, x + 1, y + 0.95, z - 0.17, WOOD);
   for (const sx of [-0.85, 0.85]) T.box(x + sx - 0.05, y, z - 0.2, x + sx + 0.05, y + 0.4, z + 0.2, IRON);
+}
+
+// A piece of dry-stone wall from a to b ({ x, y, z }, y being the ground there), in the world's
+// own frame: two sides and a top that follow the ground, and an end where the run stops.
+const WALL_H = 0.85, WALL_T = 0.3; // its height, and half its thickness
+function wall(S, a, b, capA, capB, seed) {
+  const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), tx = dx / l, tz = dz / l, nx = -tz * WALL_T, nz = tx * WALL_T;
+  const a0 = a.y - 0.6, a1 = a.y + WALL_H, b0 = b.y - 0.6, b1 = b.y + WALL_H, col = scale(STONE, 0.85 + 0.2 * seed), cw = Math.round(l / 0.55);
+  S.face(a.x + nx, a0, a.z + nz, b.x + nx, b0, b.z + nz, b.x + nx, b1, b.z + nz, a.x + nx, a1, a.z + nz, -tz, 0, tx, col, 0.78, 1, cw, 3, seed, 6, 0);
+  S.face(b.x - nx, b0, b.z - nz, a.x - nx, a0, a.z - nz, a.x - nx, a1, a.z - nz, b.x - nx, b1, b.z - nz, tz, 0, -tx, col, 0.78, 1, cw, 3, seed + 0.3, 6, 0);
+  S.face(a.x + nx, a1, a.z + nz, b.x + nx, b1, b.z + nz, b.x - nx, b1, b.z - nz, a.x - nx, a1, a.z - nz, 0, 1, 0, col, 1, 1, 1, 1, 0, 0, 0);
+  if (capA) S.face(a.x - nx, a0, a.z - nz, a.x + nx, a0, a.z + nz, a.x + nx, a1, a.z + nz, a.x - nx, a1, a.z - nz, -tx, 0, -tz, col, 0.78, 1, 1, 3, seed, 6, 0);
+  if (capB) S.face(b.x + nx, b0, b.z + nz, b.x - nx, b0, b.z - nz, b.x - nx, b1, b.z - nz, b.x + nx, b1, b.z + nz, tx, 0, tz, col, 0.78, 1, 1, 3, seed, 6, 0);
+}
+
+// A pine bent by the wind, about the origin, leaning along x: a trunk in two crooked lengths and a
+// flat crown blown out to leeward.
+const PINE = paint(0x3f5a34);
+function bentPine(S, h, r) {
+  const x1 = r.range(0.3, 0.6), x2 = x1 + h * r.range(0.22, 0.3), y1 = h * 0.35, y2 = h * 0.7;
+  limb(S, 0, -1, x1, y1, 0.26);
+  limb(S, x1, y1 - 0.1, x2, y2 + 0.2, 0.2);
+  const c = scale(PINE, r.range(0.85, 1.1));
+  S.box(x2 - 1.4, y2, -1.7, x2 + 2.8, y2 + 0.9, 1.7, c, { bottom: true });
+  S.box(x2 - 0.6, y2 + 0.9, -1.2, x2 + 2.2, y2 + 1.6, 1.2, scale(c, 1.1));
+  S.box(x1 - 0.6, h * 0.48, -1.2, x1 + 2.2, h * 0.48 + 0.7, 1.0, scale(c, 0.9), { bottom: true });
+}
+// A square post w either side of a line from (xa, ya) up to (xb, yb), leaning in x.
+function limb(S, xa, ya, xb, yb, w) {
+  const k = (xb - xa) / (yb - ya), l = Math.hypot(1, k), nx = 1 / l, ny = -k / l;
+  S.face(xa - w, ya, w, xa + w, ya, w, xb + w, yb, w, xb - w, yb, w, 0, 0, 1, WOOD_DARK, 0.78, 1, 1, 1, 0, 0, 0);
+  S.face(xa + w, ya, -w, xa - w, ya, -w, xb - w, yb, -w, xb + w, yb, -w, 0, 0, -1, WOOD_DARK, 0.78, 1, 1, 1, 0, 0, 0);
+  S.face(xa + w, ya, w, xa + w, ya, -w, xb + w, yb, -w, xb + w, yb, w, nx, ny, 0, WOOD_DARK, 0.78, 1, 1, 1, 0, 0, 0);
+  S.face(xa - w, ya, -w, xa - w, ya, w, xb - w, yb, w, xb - w, yb, -w, -nx, -ny, 0, WOOD_DARK, 0.78, 1, 1, 1, 0, 0, 0);
+}
+
+// A clump of gorse, s across, about the origin: dark and prickly, yellow on top.
+const GORSE = paint(0xe2b420, 0.95);
+function gorse(T, s, r) {
+  const g = scale(LEAF[2], 0.75);
+  T.box(-s, -0.3, -s * 0.8, s, s * 0.5, s * 0.8, g);
+  T.box(-s * 0.7, s * 0.5, -s * 0.55, s * 0.6, s * 0.8, s * 0.5, g);
+  for (let k = 0; k < 4; k++) {
+    const x = r.range(-s * 0.7, s * 0.3), z = r.range(-s * 0.55, s * 0.2), w = r.range(0.25, 0.4), top = x > -s * 0.7 && x + w < s * 0.6 && z + w < s * 0.5;
+    T.box(x, s * (top ? 0.8 : 0.5), z, x + w, s * (top ? 0.8 : 0.5) + 0.14, z + w, GORSE, { bottom: true });
+  }
+}
+
+// Rock in the world's frame: an eight-sided prism near enough (two squares w across, one
+// turned an eighth) round (x, z) from y0 up to y1, the first square turned by a.
+const ROCK = paint(0xa59c8c);
+function crag(S, x, z, y0, y1, w, col, a, top = 0) {
+  for (const t of [a, a + Math.PI / 4]) {
+    S.at(x, 0, z, Math.cos(t), Math.sin(t));
+    S.box(-w, y0, -w, w, y1, w, col, { top });
+  }
+}
+
+// A boulder, s across, at (x, y, z): low and rounded, with a smaller stone on its back.
+function boulder(S, x, y, z, s, r) {
+  const c = scale(ROCK, r.range(0.75, 0.95)), a = r.range(0, 0.8);
+  crag(S, x, z, y - 0.6, y + s * 0.75, s, c, a);
+  crag(S, x + r.range(-0.3, 0.3) * s, z + r.range(-0.3, 0.3) * s, y + s * 0.5, y + s * 1.05, s * 0.55, scale(c, 1.08), a + 0.3);
+}
+
+// A sea stack standing in the water at (px, pz): a column of rock in a few lengths, each a
+// little off and wider or narrower than the one below, wet and dark at the foot, grass on
+// top, and foam where it meets the sea.
+const FOAM = paint(0xf6f8f6, 0.9);
+function stack(S, px, pz, w, h, r) {
+  const c = scale(ROCK, r.range(0.8, 0.9)), cuts = [-6, 1.2, h * r.range(0.35, 0.5), h * r.range(0.65, 0.8), h];
+  let x = 0, z = 0, ww = w * 0.85;
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const last = k + 2 === cuts.length;
+    crag(S, px + x, pz + z, cuts[k], cuts[k + 1], ww, k ? scale(c, r.range(0.92, 1.08)) : scale(c, 0.6), r.range(0, 0.8), last ? -1 : 0);
+    if (last) crag(S, px + x, pz + z, h, h + 0.5, ww * 0.92, scale(PINE, 1.3), 0.2);
+    x += r.range(-0.4, 0.4); z += r.range(-0.4, 0.4); ww = (k ? ww : w) * r.range(0.82, 1.02);
+  }
+  S.at(px, 0, pz);
+  for (let k = 0; k < 12; k++) {
+    const t = (k / 12) * 6.28 + r.range(0, 0.4), d = w + r.range(0.4, 1.6), s = r.range(0.9, 1.8);
+    S.box(Math.cos(t) * d - s, -0.1, Math.sin(t) * d - s * 0.6, Math.cos(t) * d + s, 0.12, Math.sin(t) * d + s * 0.6, FOAM, { sides: false });
+  }
 }
 
 function table(T, col) {
