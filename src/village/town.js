@@ -472,7 +472,7 @@ function lay() {
   // and the town hall with its clock tower. Laid out in the square's own frame: x along the
   // row, z downhill; the row crosses at z = 0 and the stairway at x = STAIR.
   {
-    const y = SQUARE.y + 0.08, { hx, hz } = SQ, r = makeRng(5150), STAIR = -2.8;
+    const y = SQUARE.top, { hx, hz } = SQ, r = makeRng(5150), STAIR = -2.8;
     const sq = (lx, lz) => [SQ.x + lx, SQ.z + lz];
     feet.push(SQ, HALL);
     solid(SQ.x, SQ.z, 1, 0, hx, hz, y - 6, y);
@@ -755,10 +755,10 @@ function drawHall(B, f, y, roofCol) {
     const px = nx * TOWER, pz = tz + nz * TOWER, ax = nz ? 0.75 : 0.03, az = nx ? 0.75 : 0.03;
     S.box(px - (nz ? 0.95 : 0.05), cy - 0.95, pz - (nx ? 0.95 : 0.05), px + (nz ? 0.95 : 0.05), cy + 0.95, pz + (nx ? 0.95 : 0.05), STONE);
     G.box(px + nx * 0.06 - ax, cy - 0.75, pz + nz * 0.06 - az, px + nx * 0.06 + ax, cy + 0.75, pz + nz * 0.06 + az, CLOCK);
-    // The hands: nine o'clock.
-    const hx0 = px + nx * 0.1, hz0 = pz + nz * 0.1;
+    // The hands: nine o'clock, the short one out to the left as you face the clock, (-nz, nx).
+    const hx0 = px + nx * 0.1, hz0 = pz + nz * 0.1, ex = -nz * 0.45, ez = nx * 0.45;
     T.box(hx0 - (nz ? 0.04 : 0.02), cy, hz0 - (nx ? 0.04 : 0.02), hx0 + (nz ? 0.04 : 0.02), cy + 0.6, hz0 + (nx ? 0.04 : 0.02), IRON);
-    T.box(hx0 - (nz ? 0.45 : 0.02), cy - 0.04, hz0 - (nx ? 0.45 : 0.02), hx0 + (nz ? 0.02 : 0.02), cy + 0.04, hz0 + (nx ? 0.02 : 0.02), IRON);
+    T.box(hx0 + Math.min(0, ex) - 0.02, cy - 0.04, hz0 + Math.min(0, ez) - 0.02, hx0 + Math.max(0, ex) + 0.02, cy + 0.04, hz0 + Math.max(0, ez) + 0.02, IRON);
   }
   B.at(f.x, 0, f.z + tz);
   spire(S, TOWER + 0.1, th + 0.4, 2.8, roofCol, 0.6);

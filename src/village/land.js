@@ -152,6 +152,7 @@ const rows = ROWS.map(([d, x0, x1, w], i) => { const L = lane(`row${i + 1}`, 'la
 // the main stairway crosses it. Half sizes along x and z (the shore runs along x here).
 export const SQUARE = { ...shore(-2, ROWS[2][0]), hx: 15, hz: 10 };
 SQUARE.y = rows[2].y[nearest(rows[2], SQUARE.x, SQUARE.z)];
+SQUARE.top = SQUARE.y + 0.08; // its paving, laid over the ground
 // Stairways straight up the hill from the quay, a landing at every lane they cross.
 export const STAIRS = [[-124, 3], [-66, 4], [-4, 4], [58, 4], [122, 3]].map(([x, top], k) => {
   const pts = [], d1 = ROWS[top][0];
