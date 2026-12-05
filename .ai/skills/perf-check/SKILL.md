@@ -143,7 +143,7 @@ December 2026. Use them to judge whether a run looks sane, not as targets.
 | `gpu` street | 5.3 ms: scene 3.6, glow 0.9, final pass 0.9 |
 | `gen` | 0.25 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn |
-| `hash` | `4f6769db` (changes whenever the city is meant to change) |
+| `hash` | `d99e91a1` (changes whenever the city is meant to change) |
 | Foundry / Docks blocks | about 950 / 2000 triangles a block (#19: +15% / +12% on 829 / 1774) |
 
 The village (`--map=village`), same machine. A new map is expected to measure about
