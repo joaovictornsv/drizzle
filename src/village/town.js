@@ -163,7 +163,8 @@ function lay() {
     add(LIGHT.x, LIGHT.z, (B) => drawLighthouse(B, LIGHT.x, y, LIGHT.z));
     out.light = { x: LIGHT.x, y: y + 25.1, z: LIGHT.z };
     const f = { x: LIGHT.x - 4, z: LIGHT.z - 16, ux: 1, uz: 0, hx: 4.2, hz: 3.2 };
-    if (fits(f, 6)) house(f, groundY(f.x, f.z + 3.4) + 0.1, { floors: [1, 1], front: 0, shop: 0, name: 'light' });
+    // A lamp by the keeper's door, and a window lit towards the path.
+    if (fits(f, 6)) house(f, groundY(f.x, f.z + 3.4) + 0.1, { floors: [1, 1], front: 0, shop: 0, lantern: 1, name: 'light' }).lit = true;
   }
 
   // --- the rows ------------------------------------------------------------------
@@ -382,7 +383,7 @@ function lay() {
     const seaward = (at) => [-at.tz * side, at.tx * side];
 
     // The wall: a run of short pieces a metre off the path, each from the ground to a sloping top.
-    const gaps = [len * 0.24, len * 0.72];
+    const gaps = [len * 0.24, len * 0.72], look = len * 0.6; // the lookout, a little past halfway where the path levels out
     let run = [];
     const lay = () => {
       for (let k = 0; k + 1 < run.length; k++) wallPiece(run[k], run[k + 1], k === 0, k + 2 === run.length, r());
@@ -396,11 +397,41 @@ function lay() {
       add(x, z, (B) => { B.at(0, 0, 0); wall(B.S, a, b, capA, capB, seed); });
     };
     for (let s = 6; s < len - 18; s += STEP) {
-      if (gaps.some((g) => Math.abs(s - g) < 2)) { lay(); continue; }
+      if (gaps.some((g) => Math.abs(s - g) < 2) || Math.abs(s - look) < 5) { lay(); continue; }
       const at = laneAt(P, s), [sx, sz] = seaward(at), off = P.w / 2 + 0.9, x = at.x + sx * off, z = at.z + sz * off;
       run.push({ x, z, y: groundY(x, z) });
     }
     lay();
+
+    // The lookout: a paved spot out from the path with a low wall round it, and a bench looking
+    // back at the harbour and the town.
+    {
+      const at = laneAt(P, look), [sx, sz] = seaward(at), off = P.w / 2 + 2.4, y = at.y + 0.08;
+      // Its z axis points out to sea.
+      const f = { x: at.x + sx * off, z: at.z + sz * off, ux: at.tx * side, uz: at.tz * side, hx: 3.6, hz: 2.4 };
+      feet.push(f);
+      solid(f.x, f.z, f.ux, f.uz, f.hx, f.hz, y - 5, y);
+      for (const [lx, lz, hx, hz] of [[0, f.hz - 0.3, f.hx, 0.3], [-f.hx + 0.3, 0, 0.3, f.hz], [f.hx - 0.3, 0, 0.3, f.hz]]) {
+        solid(f.x + lx * f.ux - lz * f.uz, f.z + lx * f.uz + lz * f.ux, f.ux, f.uz, hx, hz, y, y + 0.7);
+      }
+      const dx = MARKET.x - f.x, dz = MARKET.z - f.z, l = Math.hypot(dx, dz);
+      add(f.x, f.z, (B) => {
+        B.at(f.x, y, f.z, f.ux, f.uz);
+        B.S.box(-f.hx, -5, -f.hz, f.hx, 0, f.hz, PAVING, { top: 11 });
+        B.S.box(-f.hx, 0, f.hz - 0.6, f.hx, 0.7, f.hz, STONE);
+        for (const sx of [-1, 1]) B.S.box(sx * f.hx - 0.3, 0, -f.hz, sx * f.hx + 0.3, 0.7, f.hz - 0.6, STONE);
+        // The bench faces along its own z: turned to look at the fish market across the water.
+        B.at(f.x, y, f.z, dz / l, -dx / l);
+        bench(B.T, 0, 0, -0.3);
+      });
+    }
+
+    // Short lantern posts on the landward side, the middle one at the lookout.
+    for (const t of [0.2, 0.6, 0.85]) {
+      const at = laneAt(P, len * t + (t === 0.6 ? 4 : 0)), [sx, sz] = seaward(at), off = -(P.w / 2 + 0.5), x = at.x + sx * off, z = at.z + sz * off, y = groundY(x, z);
+      solid(x, z, 1, 0, 0.12, 0.12, y, y + 2.6);
+      add(x, z, (B) => { B.at(x, y, z); lampPost(B, 0, 0, 0, 2.2); });
+    }
 
     // Pines leaning away from the sea, near the path on either side.
     for (const [f, off] of [[0.3, 7], [0.45, -6], [0.66, 9], [0.82, -5]]) {
@@ -533,6 +564,11 @@ function drawHouse(B, h) {
     T.box(lx - 0.03, y0 + 3.02, hz, lx + 0.03, y0 + 3.08, hz + 0.5, IRON);
     G.box(lx - 0.13, y0 + 2.62, hz + 0.32, lx + 0.13, y0 + 3.0, hz + 0.58, LAMP);
     D.pool(h.x + lx * h.ux - (hz + 1.6) * h.uz, h.z + lx * h.uz + (hz + 1.6) * h.ux, 5, scale(LAMP, 0.13));
+  }
+  if (h.lit) {
+    // One window lit on the ground floor at the +x end, over the middle of its cells.
+    const k = Math.max(1, Math.round((2 * hz) / WIN_W)), c = -hz + (Math.floor(k / 2) + 0.5) * ((2 * hz) / k), w = 0.19 * ((2 * hz) / k);
+    G.box(hx, y0 + 0.27 * FLOOR, c - w, hx + 0.04, y0 + 0.75 * FLOOR, c + w, WINDOW);
   }
 }
 
