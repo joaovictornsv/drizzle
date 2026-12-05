@@ -324,6 +324,7 @@ export const LANDMARKS = [
   { id: 'pier', name: 'The Long Pier', x: PIER.x, z: PIER.z + PIER.len * 0.6, r: 46 },
   { id: 'chapel', name: 'Sailors\' Chapel', x: CHAPEL.x, z: CHAPEL.z, r: 26 },
   { id: 'market', name: 'Fish Market', x: MARKET.x, z: MARKET.z, r: 17 },
+  { id: 'square', name: 'Town Square', x: SQUARE.x, z: SQUARE.z, r: 16 },
 ];
 
 // Which district a point is in.

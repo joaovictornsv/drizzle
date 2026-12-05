@@ -503,6 +503,12 @@ function lay() {
       const [x, z] = sq(lx, lz);
       add(x, z, (B) => { B.at(x, y, z, ux, uz); bench(B.T, 0, 0, 0); });
     }
+    // Lamps at the head of the stairway and where the row comes in at either end.
+    for (const [lx, lz] of [[STAIR - 3.3, 9.2], [STAIR + 3.3, 9.2], [-hx + 0.8, -3], [hx - 0.8, -3]]) {
+      const [x, z] = sq(lx, lz);
+      solid(x, z, 1, 0, 0.12, 0.12, y, y + 3.6);
+      add(x, z, (B) => { B.at(x, y, z); lampPost(B, 0, 0, 0, 3.2); });
+    }
     // The stalls, above the row west of the stairway, facing it.
     ['fruit', 'bread', 'flowers'].forEach((kind, k) => {
       const [x, z] = sq(-13 + k * 3, -7), col = STRIPES[[0, 3, 1][k]], seed = r();
