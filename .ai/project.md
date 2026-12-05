@@ -15,7 +15,7 @@ Drizzle: a calm walking game in the browser, built with three.js and Vite. Every
 
 ## Testing a change
 
-There is no test suite: the `(TEST)` item in `implement-issue` is skipped with that reason. The `(QA)` item is a look at the change in the running game: open it in the browser the agent has (in T3 Code, the `preview_*` tools), walk or click the map to the place, take screenshots, and read the console for errors. Sound, and how the controls feel, need the user: list them in the PR's Test plan.
+There is no test suite: the `(TEST)` item in `implement-issue` is skipped with that reason. The `(QA)` item is a look at the change in the running game: open it in the browser the agent has (in T3 Code, the `preview_*` tools), walk or click the map to the place, take screenshots, and read the console for errors. Add `auto` to the URL (`/?auto`, `/?map=village&auto`): without it the game waits behind its start screen and nothing moves. In the page, `window.__g` is the game: `g.stand(x, y, z, yaw, pitch)` puts you somewhere, and `g.input.keys.add('KeyW')` walks. For fixed views to compare, `node tools/perf.mjs shots --at='__perf.at(x, z, yaw, pitch)'` is quicker. Sound, and how the controls feel, need the user: list them in the PR's Test plan.
 
 `qa`, `release` and `publish-safety-check` come with the shared install and are not used here (`publish-safety-check` is installed per user).
 
