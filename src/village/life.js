@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { SolidBuilder, GlowBuilder, buildBeam, lin, scale } from '../geo.js';
 import { makeBeamMaterial, WHITE_UV } from '../materials.js';
 import { makeRng } from '../rng.js';
-import { SEA, STEP, LANES, groundY } from './land.js';
+import { SEA, STEP, LANES, SQUARE, groundY } from './land.js';
 import { QTOP } from './town.js';
 
 const _m = new THREE.Matrix4(), _a = new THREE.Matrix4(), _b = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -254,7 +254,8 @@ export class Life {
       const off = Math.max(-p.half, Math.min(p.half, p.off + p.aside));
       x -= tz * off; z += tx * off;
       const cyc = p.s * 2.4 + p.phase, swing = Math.sin(cyc * 2.2) * 0.55;
-      const y = (p.y ?? groundY(x, z)) + Math.abs(Math.cos(cyc * 2.2)) * 0.03;
+      const paved = Math.abs(x - SQUARE.x) < SQUARE.hx && Math.abs(z - SQUARE.z) < SQUARE.hz; // the square's paving lies over the ground
+      const y = (p.y ?? (paved ? SQUARE.top : groundY(x, z))) + Math.abs(Math.cos(cyc * 2.2)) * 0.03;
       pose(x, y, z, Math.atan2(-tx * p.dir, -tz * p.dir));
       this.body.setMatrixAt(i, _m); this.head.setMatrixAt(i, _m);
       const brolly = p.umbrella && s.rain > p.brollyAt;
