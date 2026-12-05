@@ -120,12 +120,13 @@ const PALETTE = {
     foliage: hex(0x4a7a78, 0x5a8a80, 0x3d6a6a, 0x6a9088, 0x7aa098),
     style: { neon: [0.02, 0.01], blade: [0.08, 0.03], vending: 0.06 },
   },
-  // Foundry District: rust, soot and concrete under orange sodium lamps.
+  // Foundry District: concrete and dark brick, rust on one building in four, soft amber
+  // street lamps and cold white floodlights.
   I: {
-    zone: 6, pave: lin(0x4c4640),
-    walls: hex(0x6e4630, 0x7a4e34, 0x34322f, 0x3e3b38, 0x66645f, 0x58564f, 0x5c4032),
-    lamps: hex(0xff9a3a),
-    boxes: hex(0x8a4a2a, 0x6a5a4a, 0x7a3a2a, 0x5a5a58, 0x9a6a2a, 0x4a4440),
+    zone: 6, pave: lin(0x4a4a48),
+    walls: hex(0x5c5b57, 0x4a4946, 0x66645f, 0x3e3d3a, 0x4e4440, 0x443c38, 0x6a4c3a, 0x5e4638),
+    lamps: hex(0xf0c08a), flood: lin(0xe6ecf2),
+    boxes: hex(0x7a4a34, 0x4a6a6a, 0x4a5a72, 0x6a6a68, 0x8a6a3e, 0x56706a),
   },
   // Old Docks: navy and steel, faded containers, cold white floodlights.
   H: {
@@ -719,10 +720,10 @@ function truck(B, x0, z0, x1, z1, alongX) {
 }
 
 function floodlight(B, x, z, h = 16) {
-  const { S, G, D } = B;
+  const { S, G, D } = B, c = B.pal.flood || B.lamp;
   S.box(x - 0.15, SLAB_H, z - 0.15, x + 0.15, SLAB_H + h, z + 0.15, METAL);
-  G.box(x - 0.9, SLAB_H + h, z - 0.3, x + 0.9, SLAB_H + h + 0.5, z + 0.3, scale(B.lamp, 2.9));
-  D.rect(x - 16, z - 16, x + 16, z + 16, SLAB_H + 0.05, scale(B.lamp, 0.36), SLAB_RECT);
+  G.box(x - 0.9, SLAB_H + h, z - 0.3, x + 0.9, SLAB_H + h + 0.5, z + 0.3, scale(c, 2.9));
+  D.rect(x - 16, z - 16, x + 16, z + 16, SLAB_H + 0.05, scale(c, 0.36), SLAB_RECT);
 }
 
 // Gantry crane with its boom reaching out along (dx, dz).
