@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free background videos · Drizzle</title>
+<meta name="description" content="Long, calm videos of a quiet island city and a fishing village, free to use as background videos, including in monetised work.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://drizzle.joaovictornsv.dev/videos/">
+<meta property="og:title" content="Free background videos · Drizzle">
+<meta property="og:description" content="Long, calm videos of a quiet island city and a fishing village, free to use as background videos, including in monetised work.">
+<meta property="og:image" content="https://drizzle.joaovictornsv.dev/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #e9e4f5; --dim: rgba(233, 228, 245, 0.62); --line: rgba(233, 228, 245, 0.18); --pink: #ff5c9a; --cyan: #5fe6f0;
+    --bg: #07060f; --card: #0e0b1c; }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); color-scheme: dark;
+    font-family: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; }
+  body { margin: 0 auto; max-width: 1180px; padding: 40px 24px 64px; }
+  a { color: var(--cyan); }
+  button { font: inherit; color: inherit; }
+
+  header h1 { margin: 0; font-weight: 200; font-size: clamp(28px, 6vw, 52px); letter-spacing: 0.3em;
+    text-shadow: 0 0 22px rgba(255, 92, 154, 0.6), 0 0 60px rgba(95, 230, 240, 0.3); }
+  header .sub { margin: 10px 0 0; color: var(--dim); font-size: 12px; letter-spacing: 0.26em; text-transform: uppercase; }
+  .intro { max-width: 720px; margin: 22px 0 0; line-height: 1.7; font-size: 14px; color: var(--dim); }
+  .intro b { color: var(--ink); font-weight: 500; }
+
+  /* Usage terms and the credit line: shown at the top and again beside each download. */
+  .terms { margin: 22px 0 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 6px; background: rgba(14, 11, 28, 0.7);
+    font-size: 13px; line-height: 1.7; }
+  .terms p { margin: 0; }
+  .terms strong { color: var(--cyan); font-weight: 500; }
+  .credit { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 8px; }
+  .credit code { font: inherit; padding: 3px 8px; border-radius: 3px; background: rgba(95, 230, 240, 0.08); color: var(--ink);
+    overflow-wrap: anywhere; }
+
+  .btn { display: inline-block; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; color: var(--ink);
+    background: transparent; border: 1px solid rgba(233, 228, 245, 0.35); border-radius: 3px; padding: 6px 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.main { border-color: var(--pink); color: #fff; background: rgba(255, 92, 154, 0.18); }
+  .btn.main:hover { background: rgba(255, 92, 154, 0.3); color: #fff; }
+  .btn:focus-visible, .chip:focus-visible, .card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  /* Filters: people pick by mood, so kind, weather and time sit next to the map. */
+  #filters { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin: 34px 0 22px; font-size: 11px; }
+  #filters > span { color: var(--pink); letter-spacing: 0.3em; text-transform: uppercase; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: transparent; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; cursor: pointer; }
+  .chip:hover { color: var(--ink); border-color: rgba(233, 228, 245, 0.4); }
+  .chip[aria-pressed=true] { color: var(--cyan); border-color: var(--cyan); background: rgba(95, 230, 240, 0.12); }
+
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; }
+  .card { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; padding: 0; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    overflow: hidden; cursor: pointer; transition: border-color 0.2s, transform 0.2s; }
+  .card:hover { border-color: rgba(95, 230, 240, 0.6); transform: translateY(-2px); }
+  .thumb { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; background: #120e24; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .thumb .dur { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; font-size: 11px; border-radius: 3px; background: rgba(5, 3, 12, 0.82); }
+  .card .body { padding: 12px 14px 14px; }
+  .card h2 { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.45; }
+  .meta { margin: 8px 0 0; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  #empty { margin: 40px 0; color: var(--dim); font-size: 13px; line-height: 1.7; }
+
+  footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); line-height: 1.7; }
+
+  /* The open video. */
+  dialog { width: min(980px, 100vw - 24px); max-height: calc(100dvh - 24px); padding: 0; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; overflow-y: auto; }
+  dialog::backdrop { background: rgba(5, 3, 12, 0.82); backdrop-filter: blur(4px); }
+  .player { position: relative; aspect-ratio: 16 / 9; background: #000; }
+  .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .detail { padding: 18px 22px 22px; }
+  .detail h2 { margin: 0 34px 0 0; font-size: 18px; font-weight: 500; line-height: 1.4; }
+  .detail dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 18px; margin: 16px 0; font-size: 12px; }
+  .detail dt { color: var(--pink); font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; }
+  .detail dd { margin: 3px 0 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .note { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--dim); }
+  .close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; font-size: 18px; line-height: 1; border-radius: 50%;
+    border: 1px solid var(--line); background: rgba(5, 3, 12, 0.8); color: var(--ink); cursor: pointer; z-index: 1; }
+  .close:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  @media (max-width: 560px) {
+    body { padding: 28px 16px 48px; }
+    #filters { grid-template-columns: 1fr; gap: 6px; }
+    #filters > span:not(:first-child) { margin-top: 6px; }
+    .detail { padding: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DRIZZLE</h1>
+  <p class="sub">free background videos</p>
+  <p class="intro">Long, calm videos recorded in <a href="/">Drizzle</a>, a quiet island city and a fishing village you can walk through in the browser.
+    Slow walks through the streets and rides over the bay, with no HUD and the game's own music.
+    Use them <b>behind a stream, a study or lo-fi video, a slideshow, a desktop or a TV</b>.</p>
+  <div class="terms" id="terms"></div>
+</header>
+
+<main>
+  <div id="filters" aria-label="Filters"></div>
+  <div id="grid"></div>
+  <p id="empty" hidden></p>
+</main>
+
+<footer>
+  Recorded in the game itself, at 1920x1080 and 60 fps. The music is the game's own, so it's free to use with the video.
+  Previews play on YouTube (privacy-enhanced mode); this page sets no cookies and has no tracking.
+  <br><a href="/">Play Drizzle</a>
+</footer>
+
+<dialog id="open" aria-labelledby="open-title"></dialog>
+
+<script type="module" src="./videos.js"></script>
+</body>
+</html>

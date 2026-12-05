@@ -5,7 +5,8 @@ description: Record a background video of the Drizzle game (a walk or a flight a
 
 # Record a video
 
-The videos are for the free background videos page (issue #14). The flow is:
+The videos are for the free background videos page, `/videos/` (`videos/index.html`,
+listed in `videos/videos.json`). The flow is:
 
 1. Ask what to record.
 2. Make a test take.
@@ -121,7 +122,7 @@ fails partway, say so, and don't hand over a broken file.
   Route: <stop> → <stop> → … · Theme: <theme name> · <dry|rain> · Sound: the game's own music and ambience
   ```
 
-- **videos.json entry** (the fields from #14):
+- **`videos/videos.json` entry**. The file is an array of these, oldest first:
 
   ```json
   {
@@ -162,7 +163,8 @@ The user sends a YouTube link and a Google Drive link.
 
 - **youtube**: the video id from `youtu.be/<id>`, `youtube.com/watch?v=<id>` or `/shorts/<id>`.
 - **download**: the Drive file id from `drive.google.com/file/d/<id>/...` or `?id=<id>`.
-  The page builds the download link from it.
+  The page builds the direct download link and the Drive fallback link from it. If the
+  file is hosted somewhere else, store the full `https://` URL instead; the page uses it as is.
 
 Read the entry from `<file>.json` (or rebuild it if it is missing), fill in both fields
 and add it to the end of `videos/videos.json`.
@@ -171,8 +173,8 @@ and add it to the end of `videos/videos.json`.
    with the message `Add <title> to the videos page`.
 2. Push, open the PR (title as the commit, body: what the video shows, its YouTube
    link, the duration and size), and link it.
-3. If `videos/videos.json` doesn't exist yet, the page isn't built yet (#14). Don't
-   create it. Say so, and leave the entry in `<file>.json` to be added with the page.
+3. Before pushing, check the page: `npm run dev`, open `/videos/`, and open the new card. Its thumbnail
+   and player should show the video.
 
 ## Notes
 
