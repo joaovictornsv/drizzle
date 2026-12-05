@@ -148,6 +148,10 @@ export const ROWS = [[42, -174, 172, 5.2], [74, -168, 170, 4.6], [106, -150, 158
 export const FRONT = lane('front', 'quay', 13, line(-160, 158, 7.5));
 FRONT.y.fill(QUAY);
 const rows = ROWS.map(([d, x0, x1, w], i) => { const L = lane(`row${i + 1}`, 'lane', w, line(x0, x1, d)); ease(L); return L; });
+// The square in the middle of the Old Town: one level terrace across the middle row, where
+// the main stairway crosses it. Half sizes along x and z (the shore runs along x here).
+export const SQUARE = { ...shore(-2, ROWS[2][0]), hx: 15, hz: 10 };
+SQUARE.y = rows[2].y[nearest(rows[2], SQUARE.x, SQUARE.z)];
 // Stairways straight up the hill from the quay, a landing at every lane they cross.
 export const STAIRS = [[-124, 3], [-66, 4], [-4, 4], [58, 4], [122, 3]].map(([x, top], k) => {
   const pts = [], d1 = ROWS[top][0];
@@ -156,8 +160,10 @@ export const STAIRS = [[-124, 3], [-66, 4], [-4, 4], [58, 4], [122, 3]].map(([x,
   // Height is pinned at the quay and at each lane, with an even flight between.
   const pins = [[0, QUAY]];
   for (let r = 0; r <= top; r++) {
-    const at = shore(x, ROWS[r][0]);
-    pins.push([nearest(L, at.x, at.z), rows[r].y[nearest(rows[r], at.x, at.z)]]);
+    const at = shore(x, ROWS[r][0]), y = rows[r].y[nearest(rows[r], at.x, at.z)];
+    // Across the square the landing is as deep as the square.
+    if (r === 2 && Math.abs(at.x - SQUARE.x) < SQUARE.hx) pins.push([nearest(L, at.x, SQUARE.z + SQUARE.hz), y], [nearest(L, at.x, SQUARE.z - SQUARE.hz), y]);
+    else pins.push([nearest(L, at.x, at.z), y]);
   }
   pins[pins.length - 1][0] = L.n - 1;
   for (let p = 1; p < pins.length; p++) {
@@ -225,7 +231,7 @@ function height(x, z) {
   lanesNear(x, z, 15, (L, i, d) => {
     if (d < near[L.index]) { near[L.index] = d; nearI[L.index] = i; any = true; }
   });
-  if (!any) return h;
+  if (!any) return cut(h, x, z);
   for (let k = 0; k < LANES.length; k++) {
     if (near[k] === Infinity) continue;
     // The lane's own height beside this spot: between its two nearest points, not at one of them,
@@ -242,7 +248,15 @@ function height(x, z) {
     sw += w * w; sy += w * w * nearY[k];
     if (w > most) most = w;
   }
-  return sw ? h + (sy / sw - h) * most : h;
+  return cut(sw ? h + (sy / sw - h) * most : h, x, z);
+}
+// The hill is cut down to the square's level, a height sample (NODE) past its edge so that
+// no slope of the ground crosses its paving, then eases back to its own. It is never raised:
+// downhill the square stands on its own wall.
+function cut(h, x, z) {
+  if (h <= SQUARE.y) return h;
+  const d = Math.max(Math.abs(x - SQUARE.x) - SQUARE.hx, Math.abs(z - SQUARE.z) - SQUARE.hz);
+  return SQUARE.y + (h - SQUARE.y) * smooth(NODE, NODE + 6, d);
 }
 
 // Heights are worked out a block at a time, when first asked for, and kept.

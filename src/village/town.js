@@ -3,7 +3,7 @@
 // market, trees and everything lying about. Each thing knows how to build
 // itself; build.js calls on the ones in the block it is making.
 import { CELL } from '../config.js';
-import { QUAY, STEP, LANES, FRONT, ROWS, CHAPEL, LIGHT, PIER, MARKET, shore, groundY, lanesNear, inland } from './land.js';
+import { QUAY, STEP, LANES, FRONT, ROWS, CHAPEL, LIGHT, PIER, MARKET, SQUARE, shore, groundY, lanesNear, inland } from './land.js';
 import {
   makeRng, scale, roof, spire, awning, cypress, tree, lampPost, paint, FLOOR, WIN_W,
   WALLS, ROOFS, WOODWORK, STRIPES, FLOWERS, STONE, STONE_DARK, PAVING, WOOD, WOOD_DARK, WOOD_GREY, IRON, WHITE, CREAM,
@@ -18,6 +18,9 @@ const KZ = 8.8; // half the depth of the quay: its paving, and the stone edge bu
 export const QTOP = QUAY + 0.06; // the level of its paving
 export const MOLE_TOP = 2.3; // the top of the breakwater
 export const DECK = 1.5; // height of the pier's boards above the sea
+// The square's paving, and the town hall standing on its uphill (-z) side, east of the stairway.
+const SQ = { x: SQUARE.x, z: SQUARE.z, ux: 1, uz: 0, hx: SQUARE.hx, hz: SQUARE.hz };
+const HALL = { x: SQUARE.x + 8.5, z: SQUARE.z - SQUARE.hz - 4.5, ux: 1, uz: 0, hx: 7, hz: 4.5 };
 
 let made = null;
 export function plan() { return made || (made = lay()); }
@@ -107,8 +110,11 @@ function lay() {
       shop: rng.chance(o.shop) ? rng.pick(['INN', 'CHANDLER', 'TAVERN', 'ICES', 'POST']) : null, awning: rng.chance(0.6) ? rng.pick(STRIPES) : null, row: o.name,
     };
     h.door = rng.int(0, Math.max(1, Math.round((2 * h.hx) / WIN_W)) - 1);
-    houses.push(h);
     feet.push(h);
+    // A house where the square is goes unbuilt, but only once its numbers are drawn and with its
+    // footprint kept, so that every other house stays as it was.
+    if (overlap(h, SQ, 0) || overlap(h, HALL, 0)) return h;
+    houses.push(h);
     solid(h.x, h.z, h.ux, h.uz, h.hx, h.hz, h.yb, y0 + floors * FLOOR + h.rise * 0.6);
     add(h.x, h.z, (B) => drawHouse(B, h));
     return h;
@@ -364,6 +370,7 @@ function lay() {
     if (!clear || feet.some((f) => inFoot(f, x, z, 1.7))) continue;
     const kind = rng.chance(town ? 0.35 : 0.18) ? 'cypress' : 'tree', size = rng.range(0.8, 1.25) * (x > 190 && d < 120 ? 0.75 : 1), seed = rng();
     if (x < -215 && d < 70) continue; // the cliff top has its own wind-bent pines (below); skipped here, not earlier, so every other tree stays where it was
+    if (inFoot(SQ, x, z, 1.5) || inFoot(HALL, x, z, 1.5)) continue; // so has the square, for the same reason
     feet.push({ x, z, ux: 1, uz: 0, hx: 1.1, hz: 1.1 });
     solid(x, z, 1, 0, 0.22, 0.22, y - 1, y + 2.4);
     add(x, z, (B) => {
@@ -458,6 +465,58 @@ function lay() {
       solid(p.x, p.z, 1, 0, w, w, -6, h);
       add(p.x, p.z, (B) => stack(B.S, p.x, p.z, w, h, makeRng(Math.floor(seed * 1e9))));
     }
+  }
+
+  // --- the square -----------------------------------------------------------------
+  // Paving on a stone wall where the hill falls away, a fountain, plane trees, three stalls,
+  // and the town hall with its clock tower. Laid out in the square's own frame: x along the
+  // row, z downhill; the row crosses at z = 0 and the stairway at x = STAIR.
+  {
+    const y = SQUARE.y + 0.08, { hx, hz } = SQ, r = makeRng(5150), STAIR = -2.8;
+    const sq = (lx, lz) => [SQ.x + lx, SQ.z + lz];
+    feet.push(SQ, HALL);
+    solid(SQ.x, SQ.z, 1, 0, hx, hz, y - 6, y);
+    // A low wall where the square stands above the ground: along the downhill edge either side
+    // of the stairway, and down the two ends as far as the row. Centre and half sizes.
+    const parapet = [[(-hx + STAIR - 2.7) / 2, hz - 0.3, (hx + STAIR - 2.7) / 2, 0.3], [(hx + STAIR + 2.7) / 2, hz - 0.3, (hx - STAIR - 2.7) / 2, 0.3], [-hx + 0.3, 6.3, 0.3, 3.7], [hx - 0.3, 6.3, 0.3, 3.7]];
+    for (const [lx, lz, ax, az] of parapet) solid(...sq(lx, lz), 1, 0, ax, az, y, y + 0.8);
+    add(SQ.x, SQ.z, (B) => {
+      B.at(SQ.x, y, SQ.z);
+      B.S.box(-hx, -6, -hz, hx, 0, hz, STONE, { top: -1 });
+      B.S.box(-hx, 0, -hz, hx, 0, hz, PAVING, { top: 11, sides: false });
+      for (const [lx, lz, ax, az] of parapet) B.S.box(lx - ax, 0, lz - az, lx + ax, 0.8, lz + az, STONE);
+    });
+    // The fountain, downhill of the row and east of the stairway.
+    {
+      const [x, z] = sq(7, 5.6);
+      solid(x, z, 1, 0, 2.6, 2.6, y, y + 0.6);
+      add(x, z, (B) => fountain(B.S, x, y, z));
+    }
+    // Plane trees: two west of the stairway below the row, two in front of the town hall.
+    for (const [lx, lz] of [[-12, 5.8], [-7.6, 6.6], [1.6, -6.4], [14, -6]]) {
+      const [x, z] = sq(lx, lz), seed = r();
+      solid(x, z, 1, 0, 0.3, 0.3, y, y + 4);
+      add(x, z, (B) => plane(B.S, x, y, z, makeRng(Math.floor(seed * 1e9))));
+    }
+    // Benches under the trees, and one facing the fountain.
+    for (const [lx, lz, ux, uz] of [[-9.8, 8.4, 1, 0], [-9.8, 4, -1, 0], [11.6, 5.6, 0, 1]]) {
+      const [x, z] = sq(lx, lz);
+      add(x, z, (B) => { B.at(x, y, z, ux, uz); bench(B.T, 0, 0, 0); });
+    }
+    // The stalls, above the row west of the stairway, facing it.
+    ['fruit', 'bread', 'flowers'].forEach((kind, k) => {
+      const [x, z] = sq(-13 + k * 3, -7), col = STRIPES[[0, 3, 1][k]], seed = r();
+      solid(x, z, 1, 0, 1.3, 0.9, y, y + 2.6);
+      add(x, z, (B) => { B.at(x, y, z); stall(B.S, B.T, kind, col, makeRng(Math.floor(seed * 1e9))); });
+    });
+    // The town hall, its front on the square's uphill edge and the clock tower standing out from it.
+    {
+      const roofCol = ROOFS[1];
+      solid(HALL.x, HALL.z, 1, 0, HALL.hx, HALL.hz, y - 5, y + 10);
+      solid(HALL.x, HALL.z + HALL.hz, 1, 0, TOWER, TOWER, y - 5, y + 19);
+      add(HALL.x, HALL.z, (B) => drawHall(B, HALL, y, roofCol));
+    }
+    out.square = { x: SQ.x, z: SQ.z, y };
   }
 
   // Washing hung across the lanes, where houses face each other.
@@ -671,6 +730,99 @@ function drawLighthouse(B, x, y, z) {
   S.box(-0.6, y + 1.2, 3.0, 0.6, y + 3.3, 3.1, WOODWORK[2]);
   T.box(-1.2, y + 0.2, 3.0, 1.2, y + 1.22, 5.2, STONE);
   for (const wy of [y + 8, y + 14]) S.box(-0.35, wy, 2.74, 0.35, wy + 1.1, 2.8, [0.04, 0.05, 0.07]);
+}
+
+// The town hall about f, its front to +z, its floor at y; the clock tower stands half out of the middle of its front.
+const HALL_WALL = paint(0xe6c08a), CLOCK = [1.15, 1.05, 0.8], TOWER = 1.9;
+function drawHall(B, f, y, roofCol) {
+  const { S, T, G, D } = B, { hx, hz } = f, eave = y + 7.3, tz = hz, th = y + 16, cy = th - 1.7;
+  B.at(f.x, 0, f.z);
+  S.box(-hx - 0.15, y - 5, -hz - 0.15, hx + 0.15, y + 0.5, hz + 0.15, STONE);
+  S.box(-hx, y + 0.5, -hz, hx, eave, hz, HALL_WALL, { type: 5, seed: 0.37, tint: 0, cw: 2.4, ch: 3.4, top: -1 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.box(sx * hx - 0.3, y + 0.5, sz * hz - 0.3, sx * hx + 0.3, eave, sz * hz + 0.3, STONE, { top: -1 });
+  S.box(-hx - 0.3, eave, -hz - 0.3, hx + 0.3, eave + 0.35, hz + 0.3, STONE, { bottom: true });
+  roof(S, hx, hz, eave + 0.35, 2.6, 'x', roofCol, HALL_WALL, 0.52, 0.3);
+  // The tower: plain walls, a stone band at the eaves and at the top, a clock on three sides, a tiled cap.
+  S.box(-TOWER, y - 5, tz - TOWER, TOWER, th, tz + TOWER, CREAM, { top: -1 });
+  for (const by of [eave, th]) S.box(-TOWER - 0.15, by, tz - TOWER - 0.15, TOWER + 0.15, by + 0.4, tz + TOWER + 0.15, STONE, { bottom: true });
+  for (const [nx, nz] of [[0, 1], [1, 0], [-1, 0]]) {
+    const px = nx * TOWER, pz = tz + nz * TOWER, ax = nz ? 0.75 : 0.03, az = nx ? 0.75 : 0.03;
+    S.box(px - (nz ? 0.95 : 0.05), cy - 0.95, pz - (nx ? 0.95 : 0.05), px + (nz ? 0.95 : 0.05), cy + 0.95, pz + (nx ? 0.95 : 0.05), STONE);
+    G.box(px + nx * 0.06 - ax, cy - 0.75, pz + nz * 0.06 - az, px + nx * 0.06 + ax, cy + 0.75, pz + nz * 0.06 + az, CLOCK);
+    // The hands: nine o'clock.
+    const hx0 = px + nx * 0.1, hz0 = pz + nz * 0.1;
+    T.box(hx0 - (nz ? 0.04 : 0.02), cy, hz0 - (nx ? 0.04 : 0.02), hx0 + (nz ? 0.04 : 0.02), cy + 0.6, hz0 + (nx ? 0.04 : 0.02), IRON);
+    T.box(hx0 - (nz ? 0.45 : 0.02), cy - 0.04, hz0 - (nx ? 0.45 : 0.02), hx0 + (nz ? 0.02 : 0.02), cy + 0.04, hz0 + (nx ? 0.02 : 0.02), IRON);
+  }
+  B.at(f.x, 0, f.z + tz);
+  spire(S, TOWER + 0.1, th + 0.4, 2.8, roofCol, 0.6);
+  S.box(-0.05, th + 3.2, -0.05, 0.05, th + 4.4, 0.05, IRON);
+  // The door at the foot of the tower, steps down to the square, a lamp over it.
+  B.at(f.x, 0, f.z);
+  S.box(-0.85, y, tz + TOWER, 0.85, y + 3, tz + TOWER + 0.08, WOOD_DARK);
+  T.box(-1.1, y + 3, tz + TOWER, 1.1, y + 3.35, tz + TOWER + 0.16, STONE, { bottom: true });
+  T.box(-1.4, y - 0.3, tz + TOWER, 1.4, y + 0.1, tz + TOWER + 0.9, STONE);
+  G.box(-0.14, y + 3.5, tz + TOWER + 0.1, 0.14, y + 3.9, tz + TOWER + 0.38, LAMP);
+  D.pool(f.x, f.z + tz + TOWER + 2.5, 6, scale(LAMP, 0.14));
+}
+
+// A fountain at (x, y, z): a round stone basin, and a bowl on a column in the middle.
+const WATER = paint(0x4f8fa0, 0.8);
+function fountain(S, x, y, z) {
+  prism(S, x, z, y - 0.3, y + 0.55, 2.6, 12, STONE);
+  prism(S, x, z, y + 0.55, y + 0.57, 2.3, 12, WATER);
+  prism(S, x, z, y + 0.55, y + 1.55, 0.3, 6, STONE);
+  prism(S, x, z, y + 1.55, y + 1.75, 0.55, 8, STONE);
+  prism(S, x, z, y + 1.75, y + 1.95, 0.95, 12, STONE);
+  prism(S, x, z, y + 1.95, y + 1.97, 0.8, 12, WATER);
+  prism(S, x, z, y + 1.95, y + 2.6, 0.16, 6, STONE);
+}
+
+// An upright n-sided prism round (x, z) in the world's frame, r out to the middle of each side,
+// from y0 up to y1, with a top.
+function prism(S, x, z, y0, y1, r, n, col) {
+  S.at(0, 0, 0);
+  const R = r / Math.cos(Math.PI / n);
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * 2 * Math.PI, b = ((k + 1) / n) * 2 * Math.PI, m = (a + b) / 2;
+    const ax = x + R * Math.cos(a), az = z + R * Math.sin(a), bx = x + R * Math.cos(b), bz = z + R * Math.sin(b);
+    S.face(bx, y0, bz, ax, y0, az, ax, y1, az, bx, y1, bz, Math.cos(m), 0, Math.sin(m), col, 0.78, 1, 1, 1, 0, 0, 0);
+    S.face(x, y1, z, bx, y1, bz, ax, y1, az, x, y1, z, 0, 1, 0, col, 1, 1, 1, 1, 0, 0, 0);
+  }
+}
+
+// A plane tree at (x, y, z): a tall pale trunk and a broad, flat crown that shades the square.
+const BARK = paint(0xb4ad92), PLANE = paint(0x6f8f42);
+function plane(S, x, y, z, r) {
+  S.at(0, 0, 0);
+  S.box(x - 0.28, y - 0.6, z - 0.28, x + 0.28, y + 4.4, z + 0.28, BARK, { top: -1 });
+  const c = scale(PLANE, r.range(0.85, 1.05));
+  S.box(x - 3, y + 4.4, z - 3, x + 3, y + 6.4, z + 3, c, { bottom: true });
+  for (let k = 0; k < 3; k++) {
+    const s = r.range(1.4, 2), px = x + r.range(-1.6, 1.6), pz = z + r.range(-1.6, 1.6);
+    S.box(px - s, y + 6, pz - s, px + s, y + 6 + s * 1.1, pz + s, scale(c, r.range(0.9, 1.12)));
+  }
+}
+
+// A market stall about the origin, facing +z: a counter with its goods, under a striped canopy.
+const FRUIT = [0xe8862a, 0xc83a2a, 0x8ab040, 0xe8c840].map((c) => paint(c, 0.85)), BREAD = paint(0xc8925a, 0.85);
+function stall(S, T, kind, col, r) {
+  for (const [sx, sz, h] of [[-1.25, -0.8, 2.55], [1.25, -0.8, 2.55], [-1.25, 1.05, 1.9], [1.25, 1.05, 1.9]]) T.box(sx - 0.05, 0, sz - 0.05, sx + 0.05, h, sz + 0.05, WOOD);
+  awning(S, -1.4, 1.4, 2.6, -0.95, 2.2, col);
+  S.box(-1.2, 0, -0.4, 1.2, 0.85, 0.6, WOOD);
+  for (let i = 0; i < 4; i++) {
+    const x = -0.9 + i * 0.6;
+    if (kind === 'fruit') {
+      T.box(x - 0.26, 0.85, -0.3, x + 0.26, 1.05, 0.5, WOOD_GREY);
+      T.box(x - 0.22, 1.05, -0.26, x + 0.22, 1.12, 0.46, FRUIT[(i + r.int(0, 3)) % 4]);
+    } else if (kind === 'bread') {
+      for (let j = 0; j < 3; j++) T.box(x - 0.24, 0.85, -0.25 + j * 0.25, x + 0.2, 0.98, -0.08 + j * 0.25, scale(BREAD, r.range(0.8, 1.1)));
+    } else {
+      T.box(x - 0.18, 0.85, -0.1, x + 0.18, 1.15, 0.26, IRON);
+      T.box(x - 0.24, 1.15, -0.16, x + 0.24, 1.45, 0.32, LEAF[1]);
+      T.box(x - 0.2, 1.4, -0.12, x + 0.2, 1.55, 0.28, FLOWERS[(i + r.int(0, 5)) % 6], { bottom: true });
+    }
+  }
 }
 
 function bench(T, x, y, z) {
