@@ -23,13 +23,14 @@ const RED_LIGHT = [4, 0.15, 0.12];
 const QUAY_H = 0.62; // sea wall: too high to step over, low enough to see the bay
 
 // What sets the districts apart. Pairs are [facing a street, facing an alley].
-//   shop/blade: chance of a shopfront / hanging sign per wall
+//   shop/blade: chance of a shopfront / hanging sign per wall; board: share of shopfronts with a sign
+//   roof: chance of a sign on a roof; lit: how brightly signs glow (neon downtown, lit shop boards in the residential districts)
 //   billboard: chance of a big wall sign; neon: [corner strips, top band]
 //   plaza: chance a lot is left open; strings: chance of lanterns over a street
 const STYLE = {
-  centre: { types: [2, 2, 3, 3, 1], shop: [0.7, 0.2], blade: [0.4, 0.15], billboard: 0.7, neon: [0.4, 0.3], plaza: 0.05, vending: 0.15, pad: 0.3, strings: 0.05 },
-  night: { types: [1, 1, 4, 2, 1], shop: [0.92, 0.45], blade: [0.8, 0.4], billboard: 0.55, neon: [0.45, 0.25], plaza: 0.16, vending: 0.35, pad: 0.15, strings: 0.85 },
-  res: { types: [1, 1, 4, 1], shop: [0.35, 0.08], blade: [0.15, 0.05], billboard: 0, neon: [0.05, 0.03], plaza: 0.22, vending: 0.12, pad: 0.1, strings: 0.25 },
+  centre: { types: [2, 2, 3, 3, 1], shop: [0.7, 0.2], board: 0.7, roof: 0.2, lit: 1, blade: [0.4, 0.15], billboard: 0.7, neon: [0.4, 0.3], plaza: 0.05, vending: 0.15, pad: 0.3, strings: 0.05 },
+  night: { types: [1, 1, 4, 2, 1], shop: [0.92, 0.45], board: 0.7, roof: 0.2, lit: 1, blade: [0.8, 0.4], billboard: 0.55, neon: [0.45, 0.25], plaza: 0.16, vending: 0.35, pad: 0.15, strings: 0.85 },
+  res: { types: [1, 1, 4, 1], shop: [0.35, 0.08], board: 0.4, roof: 0.07, lit: 0.6, blade: [0.08, 0.03], billboard: 0, neon: [0.05, 0.03], plaza: 0.22, vending: 0.12, pad: 0.1, strings: 0.25 },
 };
 
 // What each district is painted with, by its letter on the map. The differences are
@@ -40,20 +41,20 @@ const STYLE = {
 //   tints: window light, one per building (WINDOW in materials.js)
 //   zone: the street light that washes over the lowest storeys (SPILL in materials.js)
 //   neon: strips, bands and vending machines; shop: lit shopfronts; awning: over them
-//   signH, signV: which signs of the atlas hang here, by their colour
+//   signH, signV: the words on the signs here; signs: the colours they are lit in
 //   lamps: street lamps (the first, or any of them in the old town) and the lights in trees
 //   flood: floodlights in the working districts (optional, falls back to the street lamp)
 //   lantern: strings over the street and round stalls; foliage: trees; boxes: containers
 //   style: this district's own share of what STYLE gives its kind
 const hex = (...list) => list.map(lin);
-const ALL = (n) => Array.from({ length: n }, (_, i) => i);
 const PLAIN = {
   zone: 0, pave: lin(0x4a4c55), tints: [0, 0, 0, 0, 1],
   walls: hex(0x6a5548, 0x73604f, 0x5c4f58, 0x6a6258, 0x7a6a5a, 0x4f4640, 0x5f5a50),
   neon: hex(0xff2a6d, 0x05d9e8, 0xffd319, 0xff7a1a, 0xb967ff, 0x01ffc3, 0xff4d6d, 0x6aa8ff),
   shop: hex(0xffc98a, 0xffe2b0, 0x9fe8ff, 0xff9ad0, 0xb8ffe0, 0xffb060),
   awning: hex(0x8a2f3a, 0x2f5a6a, 0x6a5a2a, 0x3a3a6a, 0x2f6a4a, 0x7a4a2a),
-  signH: ALL(8), signV: ALL(15),
+  signH: Object.keys(SIGN_H), signV: Object.keys(SIGN_V),
+  signs: hex(0xff2a6d, 0x05d9e8, 0xffd319, 0xff7a1a, 0xb967ff, 0x01ffc3, 0xff4d6d, 0xe8f6ff),
   lamps: hex(0xffb469, 0xffc890, 0x8fe6ff, 0xff8fc8),
   lantern: hex(0xff4a1a, 0xff7a2a, 0xffc040, 0xff3a6a, 0x40e0d0),
   foliage: hex(0xd9709a, 0xe89ab8, 0xf0a8c8, 0xd9709a, 0x3d7a5a),
@@ -67,7 +68,8 @@ const PALETTE = {
     neon: hex(0x05d9e8, 0x6aa8ff, 0x01ffc3, 0xe8f6ff, 0xb967ff, 0x05d9e8),
     shop: hex(0x9fe8ff, 0xe8f6ff, 0xb8ffe0, 0xbfd0ff),
     awning: hex(0x2f5a6a, 0x3a3a6a, 0x2f4a5c, 0x464a5c),
-    signH: [1, 4, 5, 7, 1, 7], signV: [0, 8, 1, 9, 2, 10, 4, 12],
+    signH: ['HOTEL', 'KARAOKE', 'SYNTH', 'ARCADE', 'NOODLES'], signV: ['BAR', 'KOI', 'HOTEL', 'NEON', 'RAMEN', 'TEA', '24H', 'OPEN'],
+    signs: hex(0x05d9e8, 0xb967ff, 0x01ffc3, 0xe8f6ff),
     lamps: hex(0x8fe6ff, 0xe8f6ff, 0xb8c8ff),
     lantern: hex(0x40e0d0, 0x8fe6ff, 0xe8f6ff),
     foliage: hex(0x2f6b5a, 0x3d7a6a, 0x356a72),
@@ -79,7 +81,8 @@ const PALETTE = {
     neon: hex(0xff2a6d, 0xff7a1a, 0xffd319, 0xff4d6d, 0xff5a9a, 0xff9a3a),
     shop: hex(0xffc98a, 0xffb060, 0xff9ad0, 0xffe2b0, 0xff9a70),
     awning: hex(0x8a2f3a, 0x7a4a2a, 0x8a3a52, 0x6a5a2a, 0x7a2f2f),
-    signH: [0, 6, 3, 2, 0, 6], signV: [5, 13, 7, 6, 14, 3, 11],
+    signH: ['NOODLES', 'SYNTH', 'DINER', 'ARCADE', 'KARAOKE'], signV: ['SUSHI', 'SAUNA', 'ZEN', 'JAZZ', 'DATA', 'CAFE', 'TAXI'],
+    signs: hex(0xff2a6d, 0xff4d6d, 0xff7a1a, 0xffd319),
     lamps: hex(0xffb469, 0xffc890, 0xff9a5a, 0xff8fa8),
     lantern: hex(0xff4a1a, 0xff7a2a, 0xffc040, 0xff3a6a, 0xff6a4a),
     foliage: hex(0xd9709a, 0xe89ab8, 0xc9a04a, 0x3d7a5a, 0xd9709a),
@@ -91,7 +94,8 @@ const PALETTE = {
     neon: hex(0xbfe8e0, 0xd8ecff, 0xa8e0c8),
     shop: hex(0xf2f0e2, 0xe2f0f6, 0xd8f0e2),
     awning: hex(0x4a6a5a, 0x4a5a6a, 0x5a6a5c, 0x3f5a52),
-    signH: [7, 5, 7], signV: [2, 10, 4, 12],
+    signH: ['TEA ROOM', 'BOOKS', 'FLORIST', 'BAKERY', 'TAILOR', 'VIDEO'], signV: ['TEA', 'BOOKS', 'CAFE', 'OPEN'],
+    signs: hex(0xe8f6ff, 0x01ffc3, 0xf2e6c8, 0xf0b8c8, 0x9fd0ff, 0xa8e8b0),
     lamps: hex(0xdce8f0, 0xf0f0e2, 0xc8e8e0),
     lantern: hex(0xf0f0e0, 0xc8f0e0, 0xd8e8f8),
     foliage: hex(0x3d6a52, 0x4a7a5e, 0x35604e, 0x5a8068, 0x2f6b5a),
@@ -103,7 +107,8 @@ const PALETTE = {
     neon: hex(0xffc070, 0xffa070, 0xffd890),
     shop: hex(0xffc98a, 0xffe2b0, 0xffd090),
     awning: hex(0x9a5a3a, 0x9a7a3a, 0x8a4a3a, 0xa0683a),
-    signH: [2, 3, 2], signV: [3, 11, 6, 14],
+    signH: ['BAKERY', 'DINER', 'LAUNDRY', 'PIZZA', 'GROCER', 'BARBER'], signV: ['CAFE', 'PIZZA', 'OPEN', '24H'],
+    signs: hex(0xffd319, 0xff7a1a, 0xffc070, 0xff9a7a, 0xfff0c0, 0xff8fa8),
     lamps: hex(0xffc078, 0xffd890, 0xffb469),
     lantern: hex(0xffc040, 0xff9a4a, 0xffd890),
     foliage: hex(0xd9a04a, 0xe0b060, 0xd98a5a, 0x6a8a4a, 0xe8a888),
@@ -115,11 +120,12 @@ const PALETTE = {
     neon: hex(0xa8e0e0, 0xc8e8f0),
     shop: hex(0xffe2b0, 0xc8ece8, 0xe8f0e8),
     awning: hex(0x3a6a6a, 0x5a6a6a, 0x2f5a6a, 0x4a6260),
-    signH: [7, 1, 7], signV: [0, 8, 2, 10],
+    signH: ['CLINIC', 'PHARMACY', 'BOOKS', 'TEA ROOM', 'GROCER', 'TAILOR'], signV: ['TEA', 'BOOKS', 'OPEN', 'CAFE'],
+    signs: hex(0xe8f6ff, 0x05d9e8, 0xa8e0e0, 0xc8f0d8, 0xb8c8ff, 0xffe2b0),
     lamps: hex(0xa8dcd8, 0xc8ece8, 0xe8f0e8),
     lantern: hex(0xa8e8e0, 0xe8f0e8, 0xc8e0f0),
     foliage: hex(0x4a7a78, 0x5a8a80, 0x3d6a6a, 0x6a9088, 0x7aa098),
-    style: { neon: [0.02, 0.01], blade: [0.08, 0.03], vending: 0.06 },
+    style: { neon: [0.02, 0.01], blade: [0.05, 0.02], vending: 0.06 },
   },
   // Foundry District: concrete and dark brick, rust on one building in four, soft amber
   // street lamps and cold white floodlights.
@@ -143,8 +149,16 @@ for (const [letter, d] of Object.entries(DISTRICTS)) {
   const pal = { ...PLAIN, ...PALETTE[letter] };
   LOOK[letter] = { ...pal, st: { ...(STYLE[d.kind] || STYLE.res), ...pal.style } };
 }
-const signH = (B) => SIGN_H[B.rng.pick(B.pal.signH)];
-const signV = (B) => SIGN_V[B.rng.pick(B.pal.signV)];
+// A sign for this block: a word from the district's list that the block does not show
+// yet, while any are left, lit in one of the district's sign colours.
+function pickSign(B, atlas, words) {
+  const free = words.filter((w) => !B.used.has(w));
+  const word = B.rng.pick(free.length ? free : words);
+  B.used.add(word);
+  return { uv: atlas[word], col: scale(B.rng.pick(B.pal.signs), B.st.lit) };
+}
+const signH = (B) => pickSign(B, SIGN_H, B.pal.signH);
+const signV = (B) => pickSign(B, SIGN_V, B.pal.signV);
 
 // Typical building height by district letter; the centre uses its depth instead.
 const HEIGHT = { N: 42, R: 22, E: 32, S: 16 };
@@ -180,13 +194,12 @@ function decalOn(D, fr, u0, u1, o0, o1, y, col, clip) {
   const r = frect(fr, u0, u1, o0, o1);
   D.rect(r[0], r[1], r[2], r[3], y, col, clip);
 }
-const colArr = (c) => [c.r, c.g, c.b];
 
 // Sign mounted flat on a wall.
 function wallSign(B, fr, u, y, w, h, sign, gain, flicker) {
   const { S, G } = B;
   solidOn(S, fr, u - w / 2 - 0.25, u + w / 2 + 0.25, y - h / 2 - 0.25, y + h / 2 + 0.25, 0, 0.2, METAL, { bottom: true });
-  G.quad(fx(fr, u, 0.26), y, fz(fr, u, 0.26), fr.tx, fr.tz, w, h, sign.uv, [gain, gain, gain], flicker);
+  G.quad(fx(fr, u, 0.26), y, fz(fr, u, 0.26), fr.tx, fr.tz, w, h, sign.uv, scale(sign.col, gain), flicker);
 }
 
 // Vertical sign sticking out of a wall, readable from both directions.
@@ -194,7 +207,7 @@ function bladeSign(B, fr, u, y, h, sign, flicker) {
   const { S, G } = B;
   const w = h / 4, o = 0.4 + w / 2;
   solidOn(S, fr, u - 0.07, u + 0.07, y - h / 2 - 0.15, y + h / 2 + 0.15, 0, 0.5 + w, METAL, { bottom: true });
-  const g = [1.2, 1.2, 1.2];
+  const g = scale(sign.col, 1.2);
   // Faces n x up and -n x up, i.e. the two directions along the wall.
   G.quad(fx(fr, u + 0.09, o), y, fz(fr, u + 0.09, o), -fr.nx, -fr.nz, w, h, sign.uv, g, flicker);
   G.quad(fx(fr, u - 0.09, o), y, fz(fr, u - 0.09, o), fr.nx, fr.nz, w, h, sign.uv, g, flicker);
@@ -279,7 +292,7 @@ function faceDecor(B, fr, base, wallTop) {
     }
     solidOn(S, fr, u0 - 0.3, u0 + sw + 0.3, base + 3.25, base + 3.5, 0, 1.3, rng.pick(pal.awning), { bottom: true });
     decalOn(D, fr, u0 - 1.5, u0 + sw + 1.5, -1, 5.5, SLAB_H + 0.05, scale(col, 0.34), SLAB_RECT);
-    if (rng.chance(0.7)) {
+    if (rng.chance(st.board)) {
       const w = Math.min(sw, rng.range(4, 7));
       const sign = signH(B);
       wallSign(B, fr, u0 + sw / 2, base + 4.1 + w / 4, w, w / 2, sign, 1.15, rng.chance(0.12) ? rng() * 0.9 + 0.05 : 0);
@@ -292,7 +305,7 @@ function faceDecor(B, fr, base, wallTop) {
     const y = base + rng.range(6 + h / 2, Math.min(wallTop - h / 2 - 1, 30));
     const sign = signV(B);
     bladeSign(B, fr, u, y, h, sign, rng.chance(0.15) ? rng() * 0.9 + 0.05 : 0);
-    if (onStreet) decalOn(D, fr, u - 3, u + 3, fr.street - 1, fr.street + 11, 0.05, scale(colArr(sign.color), 0.45));
+    if (onStreet) decalOn(D, fr, u - 3, u + 3, fr.street - 1, fr.street + 11, 0.05, scale(sign.col, 0.45));
   }
 
   if (onStreet && rng.chance(st.vending)) {
@@ -340,15 +353,16 @@ function roofDecor(B, r, y, h, neon) {
     S.box(px - 0.18, y, pz - 0.18, px + 0.18, y + ah, pz + 0.18, METAL);
     G.box(px - 0.35, y + ah, pz - 0.35, px + 0.35, y + ah + 0.7, pz + 0.35, RED_LIGHT, 2 + rng());
   }
-  if (w >= 9 && rng.chance(0.2)) {
+  if (w >= 9 && rng.chance(B.st.roof)) {
     const sw = Math.min(w * 0.85, 14), sh = sw / 2, cx = (r.x0 + r.x1) / 2, cz = rng.range(r.z0 + 1, r.z1 - 1);
     const sign = signH(B);
     S.box(cx - sw / 2, y, cz - 0.12, cx - sw / 2 + 0.3, y + 1.6, cz + 0.12, METAL);
     S.box(cx + sw / 2 - 0.3, y, cz - 0.12, cx + sw / 2, y + 1.6, cz + 0.12, METAL);
     S.box(cx - sw / 2 - 0.2, y + 1.4, cz - 0.1, cx + sw / 2 + 0.2, y + 1.9 + sh, cz + 0.1, METAL, { bottom: true });
     const fl = rng.chance(0.2) ? rng() * 0.9 + 0.05 : 0;
-    G.quad(cx, y + 1.65 + sh / 2, cz + 0.13, 1, 0, sw, sh, sign.uv, [1.15, 1.15, 1.15], fl);
-    G.quad(cx, y + 1.65 + sh / 2, cz - 0.13, -1, 0, sw, sh, sign.uv, [1.15, 1.15, 1.15], fl);
+    const c = scale(sign.col, 1.15);
+    G.quad(cx, y + 1.65 + sh / 2, cz + 0.13, 1, 0, sw, sh, sign.uv, c, fl);
+    G.quad(cx, y + 1.65 + sh / 2, cz - 0.13, -1, 0, sw, sh, sign.uv, c, fl);
   } else if (rng.chance(0.25)) {
     // Neon bar along one roof edge.
     G.box(r.x0 + 0.5, y + 0.1, r.z0 + 0.3, r.x1 - 0.5, y + 0.3, r.z0 + 0.5, scale(neon, 2));
@@ -441,8 +455,9 @@ function plazaLot(B, lot) {
     }
     D.rect(cx - 5, cz - 2, cx + 5, cz + 8, SLAB_H + 0.05, scale(col, 0.4), SLAB_RECT);
     const sign = signH(B);
-    G.quad(cx, y + 3.7, cz + sz + 1.3, 1, 0, 3, 1.5, sign.uv, [1.15, 1.15, 1.15], 0);
-    G.quad(cx, y + 3.7, cz + sz + 1.24, -1, 0, 3, 1.5, sign.uv, [1.15, 1.15, 1.15], 0);
+    const sc = scale(sign.col, 1.15);
+    G.quad(cx, y + 3.7, cz + sz + 1.3, 1, 0, 3, 1.5, sign.uv, sc, 0);
+    G.quad(cx, y + 3.7, cz + sz + 1.24, -1, 0, 3, 1.5, sign.uv, sc, 0);
   }
   const trees = rng.int(1, 3);
   for (let i = 0; i < trees; i++) tree(B, rng.range(lot.x0 + 2, lot.x1 - 2), rng.range(lot.z0 + 2, lot.z1 - 2), SLAB_H);
@@ -815,8 +830,9 @@ function roofSign(B, cx, cz, y, w, sign, alongX) {
   const h = w / 2, rx = alongX ? 1 : 0, rz = alongX ? 0 : 1, o = 0.14;
   const ex = rx * (w / 2 + 0.2) + rz * 0.1, ez = rz * (w / 2 + 0.2) + rx * 0.1;
   S.box(cx - ex, y, cz - ez, cx + ex, y + 2.2 + h, cz + ez, METAL, { bottom: true });
-  G.quad(cx + rz * o, y + 2 + h / 2, cz + rx * o, rx, -rz, w, h, sign.uv, [1.3, 1.3, 1.3], 0);
-  G.quad(cx - rz * o, y + 2 + h / 2, cz - rx * o, -rx, rz, w, h, sign.uv, [1.3, 1.3, 1.3], 0);
+  const c = scale(sign.col, 1.3);
+  G.quad(cx + rz * o, y + 2 + h / 2, cz + rx * o, rx, -rz, w, h, sign.uv, c, 0);
+  G.quad(cx - rz * o, y + 2 + h / 2, cz - rx * o, -rx, rz, w, h, sign.uv, c, 0);
 }
 
 const LANDMARK = {
@@ -845,7 +861,7 @@ const LANDMARK = {
       G.box(a - o, y, a - o, b + o, y + 0.4, a, pink); G.box(a - o, y, b, b + o, y + 0.4, b + o, pink);
       G.box(a - o, y, a, a, y + 0.4, b, pink); G.box(b, y, a, b + o, y + 0.4, b, pink);
     }
-    const mid = CELL / 2, hotelSign = SIGN_H[1];
+    const mid = CELL / 2, hotelSign = { uv: SIGN_H.HOTEL, col: lin(0x05d9e8) };
     roofSign(B, mid, mid - 6, 112.3, 26, hotelSign, true);
     roofSign(B, mid - 6, mid, 112.3, 26, hotelSign, false);
     for (let f = 0; f < 4; f++) {
@@ -985,7 +1001,7 @@ export function genChunk(cx, cz, mats) {
   const S = new SolidBuilder(), G = new GlowBuilder(WHITE_UV), D = new DecalBuilder();
   const cols = [];
   const pal = LOOK[letter];
-  const B = { S, G, D, rng, cols, pal, st: pal.st, lamp: pal.lamps[0], sea: null };
+  const B = { S, G, D, rng, cols, pal, st: pal.st, lamp: pal.lamps[0], sea: null, used: new Set() };
 
   if (kind === 'water') {
     seaBlock(B, cx, cz);
