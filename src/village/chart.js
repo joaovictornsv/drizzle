@@ -17,8 +17,8 @@ export function nameAt(x, z) {
   return DISTRICTS[districtAt(x, z)].name;
 }
 // A point to stand for each district: where a click on its name takes you, and where its name is written.
-const SPOTS = { harbour: shore(0, 7.5), town: shore(-4, 106), cliffs: shore(-282, 28), beach: shore(300, 38), hills: shore(150, 215), bay: { x: 40, z: 230 } };
-const LABELS = { harbour: [0, 22], town: [-6, -235], cliffs: [-392, 96], beach: [318, -18], hills: [-10, -400], bay: [90, 440] };
+const SPOTS = { harbour: shore(0, 7.5), town: shore(-4, 106), cliffs: shore(-230, 28), beach: shore(300, 38), hills: shore(150, 215), bay: { x: 40, z: 230 } };
+const LABELS = { harbour: [0, 22], town: [-6, -235], cliffs: [-418, 196], beach: [318, -18], hills: [-10, -400], bay: [90, 440] };
 
 function arrow(g, x, y, yaw, r) {
   g.save();
