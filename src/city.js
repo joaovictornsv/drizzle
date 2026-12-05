@@ -663,7 +663,7 @@ function containers(B, r, maxH) {
       const n = rng.int(Math.max(1, maxH - 1), maxH);
       const [x0, z0, x1, z1] = alongX ? [u, v, u + L, v + W] : [v, u, v + W, u + L];
       // Faces hidden by the container above or below are left out.
-      for (let k = 0; k < n; k++) S.box(x0, SLAB_H + k * H, z0, x1, SLAB_H + (k + 1) * H - 0.06, z1, scale(rng.pick(CONTAINER), rng.range(0.7, 1.1)), { top: k < n - 1 ? -1 : 0 });
+      for (let k = 0; k < n; k++) S.box(x0, SLAB_H + k * H, z0, x1, SLAB_H + (k + 1) * H, z1, scale(rng.pick(CONTAINER), rng.range(0.7, 1.1)), { top: k < n - 1 ? -1 : 0 });
       cols.push({ x0, x1, z0, z1, y0: 0, y1: SLAB_H + n * H });
     }
   }
@@ -705,7 +705,7 @@ function truck(B, x0, z0, x1, z1, alongX) {
   const cab = rng.pick(B.pal.boxes), box = scale(rng.pick(B.pal.walls), 1.2);
   const part = (s0, s1, h, col) => {
     const r = alongX ? [x0 + s0, z0 + 0.05, x0 + s1, z1 - 0.05] : [x0 + 0.05, z0 + s0, x1 - 0.05, z0 + s1];
-    S.box(r[0], SLAB_H + 0.5, r[1], r[2], SLAB_H + h, r[3], col, { bottom: true });
+    S.box(r[0], SLAB_H, r[1], r[2], SLAB_H + h, r[3], col);
     cols.push({ x0: r[0], x1: r[2], z0: r[1], z1: r[3], y0: 0, y1: SLAB_H + h });
   };
   part(front ? 0 : 8.6, front ? 2.4 : 11, 2.9, cab);
