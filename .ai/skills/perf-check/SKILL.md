@@ -156,7 +156,7 @@ the same as the island.
 | `gpu` street | 5.2 to 5.7 ms, measured in turn with the island's street at 5.6 |
 | `gen` | 0.12 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn that the later turns do not also have |
-| `hash` | `31aec5e3` (the town square, #6) |
+| `hash` | `7927310f` (neighbours never share a wall colour, #33) |
 
 ## Adding to the tool
 
