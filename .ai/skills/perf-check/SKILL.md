@@ -156,7 +156,7 @@ the same as the island.
 | `gpu` street | 5.2 to 5.7 ms, measured in turn with the island's street at 5.6 |
 | `gen` | 0.12 ms a block |
 | `firstlook` | no frame over 35 ms on the first turn that the later turns do not also have |
-| `hash` | `80979a80` (the cliff path, #6) |
+| `hash` | `d08fecd3` (the town square, #6) |
 
 ## Adding to the tool
 
