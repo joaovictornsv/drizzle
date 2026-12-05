@@ -176,12 +176,12 @@ export const CHAPEL = shore(-14, 240);
   join(L, rows[4].y[nearest(rows[4], from.x, from.z)]);
 }
 // Along the cliff tops to the lighthouse on the headland.
-export const LIGHT = shore(-398, 50);
+export const LIGHT = shore(-290, 44);
 {
-  const from = shore(-150, 106);
-  const L = lane('cliff', 'path', 2.6, [from, shore(-178, 92), shore(-206, 66), shore(-240, 42), shore(-282, 28), shore(-322, 25), { x: LIGHT.x + 9, z: LIGHT.z - 8 }]);
+  const from = shore(-174, 42); // the west end of the lowest row
+  const L = lane('cliff', 'path', 2.6, [from, shore(-200, 34), shore(-230, 28), shore(-260, 26), { x: LIGHT.x + 9, z: LIGHT.z - 8 }]);
   ease(L, 2, 5);
-  join(L, rows[2].y[nearest(rows[2], from.x, from.z)]);
+  join(L, rows[0].y[nearest(rows[0], from.x, from.z)]);
 }
 // Along the top of the beach.
 {
