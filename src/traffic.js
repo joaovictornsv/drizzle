@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL, VIEW_R } from './config.js';
-import { SolidBuilder, GlowBuilder, lin } from './geo.js';
+import { SolidBuilder, GlowBuilder, lin, scale } from './geo.js';
 import { WHITE_UV, SIGN_H } from './materials.js';
 
 const N = 48; // deliberately sparse: enough that the sky is not empty
@@ -8,6 +8,9 @@ const WRAP = VIEW_R * CELL * 0.92;
 const LANE = 3.2;
 // Lanes along x and along z use different heights, so they never cross.
 const LEVELS = [[44, 84, 128], [28, 62, 105]];
+// What the airships advertise, and in which neon.
+const AD_WORDS = ['NOODLES', 'HOTEL', 'ARCADE', 'DINER', 'KARAOKE', 'SYNTH'];
+const AD_COLS = [0xff2a6d, 0x05d9e8, 0xffd319, 0xff7a1a, 0xb967ff, 0x01ffc3];
 export const PAINT = [0x8a3b2a, 0x2a5a7a, 0x7a7a82, 0xb08a3a, 0x3a3a44, 0x5a2a5a, 0xc8c8d0, 0x2f6a5a];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -24,9 +27,10 @@ function buildShip(mats, rnd) {
   S.box(-4, -7, -10, 4, -5, 10, dark, { bottom: true });
   S.box(-3, -2.5, -29, 3, 2.5, -24, hull, { bottom: true });
   S.box(-0.4, 7, 10, 0.4, 13, 20, dark);
-  const sign = SIGN_H[Math.floor(rnd() * SIGN_H.length)];
-  G.quad(6.1, 0, 0, 0, -1, 18, 9, sign.uv, [1.4, 1.4, 1.4], 0);
-  G.quad(-6.1, 0, 0, 0, 1, 18, 9, sign.uv, [1.4, 1.4, 1.4], 0);
+  const uv = SIGN_H[AD_WORDS[Math.floor(rnd() * AD_WORDS.length)]];
+  const col = scale(lin(AD_COLS[Math.floor(rnd() * AD_COLS.length)]), 1.4);
+  G.quad(6.1, 0, 0, 0, -1, 18, 9, uv, col, 0);
+  G.quad(-6.1, 0, 0, 0, 1, 18, 9, uv, col, 0);
   G.box(-3.6, -7.2, -9, 3.6, -7.05, 9, [0.5, 2.2, 2.6]);
   G.box(-0.5, 13, 14.5, 0.5, 14, 15.5, [5, 0.2, 0.15], 2.1);
   G.box(6, -0.5, -23.5, 6.6, 0.5, -22.5, [0.2, 5, 0.6], 2.6);

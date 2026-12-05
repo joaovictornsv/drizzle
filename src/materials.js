@@ -349,20 +349,31 @@ export function makeDecalMaterial() {
 }
 
 // ---------------------------------------------------------------------------
-// Sign atlas: pixel-art shop signs drawn at low resolution on a canvas.
-// Top half: 8 horizontal signs (128x64). Bottom half: 15 vertical signs
-// (32x128) and one white cell used by plain glowing boxes.
+// Sign atlas: pixel-art shop signs drawn at low resolution on a canvas, in white
+// and grey. Each sign takes its colour from its quad's vertex colour, so a word can
+// be lit in any colour. Top half: horizontal signs (128x64). Bottom half: a row of
+// vertical signs (32x128), and a white block for plain glowing boxes.
 
-const H_WORDS = ['NOODLES', 'HOTEL', 'ARCADE', 'DINER', 'KARAOKE', 'BAKERY', 'SYNTH', 'TAVERN'];
-const V_WORDS = ['BAR', 'HOTEL', 'RAMEN', 'CAFE', '24H', 'SUSHI', 'JAZZ', 'ZEN', 'KOI', 'NEON', 'TEA', 'TAXI', 'OPEN', 'SAUNA', 'DATA'];
-const SIGN_PAL = ['#ff2a6d', '#05d9e8', '#ffd319', '#ff7a1a', '#b967ff', '#01ffc3', '#ff4d6d', '#e8f6ff'];
+const H_WORDS = [
+  'NOODLES', 'HOTEL', 'ARCADE', 'DINER', 'KARAOKE', 'BAKERY', 'SYNTH', 'TAVERN',
+  'LAUNDRY', 'PHARMACY', 'BOOKS', 'FLORIST', 'GROCER', 'BARBER', 'CLINIC', 'PIZZA',
+  'TAILOR', 'VIDEO', 'TEA ROOM',
+];
+const V_WORDS = ['BAR', 'HOTEL', 'RAMEN', 'CAFE', '24H', 'SUSHI', 'JAZZ', 'ZEN', 'KOI', 'NEON', 'TEA', 'TAXI', 'OPEN', 'SAUNA', 'DATA', 'BOOKS', 'PIZZA'];
+const AW = 1024, AH = 512;
+const hAt = (i) => [(i % 8) * 128, Math.floor(i / 8) * 64];
+const vAt = (i) => [i * 32, 256];
+const uvOf = ([x, y], w, h) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / AH];
 
-export const SIGN_H = [];
-export const SIGN_V = [];
-export const WHITE_UV = [(480 + 16) / 512, 1 - (128 + 64) / 256];
+// Where each word sits, by word. The layout is fixed, so this is known before it is drawn.
+export const SIGN_H = Object.fromEntries(H_WORDS.map((w, i) => [w, uvOf(hAt(i), 128, 64)]));
+export const SIGN_V = Object.fromEntries(V_WORDS.map((w, i) => [w, uvOf(vAt(i), 32, 128)]));
+// The middle of the white block. The village's atlas (village/signs.js) is half the size
+// and has its white block at the same place in uv, so this works for both.
+export const WHITE_UV = [(960 + 32) / AW, 1 - (256 + 128) / AH];
 
 export function makeSignAtlas() {
-  const W = 512, H = 256;
+  const W = AW, H = AH;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
@@ -373,6 +384,9 @@ export function makeSignAtlas() {
   const tctx = tmp.getContext('2d', { willReadFrequently: true });
   const rng = makeRng(4242);
   const FONT = '"Arial Black", "DejaVu Sans", Impact, Arial, sans-serif';
+  // Lit parts are white, the dark letters of an inverted sign near black, and the
+  // board behind the letters a dim grey: tinted, it is the colour at a tenth.
+  const INK = '#0a0a0a', BOARD = '#1a1a1a', FAINT = '#999999';
 
   // Draw text, then threshold alpha so the edges are hard pixels.
   function stamp(draw, w, h, color, x, y) {
@@ -413,48 +427,35 @@ export function makeSignAtlas() {
     }
   }
 
-  function dim(hex, k) {
-    const v = parseInt(hex.slice(1), 16);
-    const f = (n) => Math.round(((v >> n) & 255) * k).toString(16).padStart(2, '0');
-    return `#${f(16)}${f(8)}${f(0)}`;
-  }
-
-  for (let i = 0; i < 8; i++) {
-    const x = (i % 4) * 128, y = Math.floor(i / 4) * 64;
-    const fg = SIGN_PAL[i % SIGN_PAL.length];
-    const second = SIGN_PAL[(i + 3) % SIGN_PAL.length];
-    const inverted = i % 3 === 2;
-    ctx.fillStyle = inverted ? fg : dim(fg, 0.1);
+  H_WORDS.forEach((word, i) => {
+    const [x, y] = hAt(i);
+    const inverted = i % 3 === 2, fg = inverted ? INK : '#ffffff';
+    ctx.fillStyle = inverted ? '#fff' : BOARD;
     ctx.fillRect(x, y, 128, 64);
-    ctx.fillStyle = inverted ? '#0a0a12' : fg;
+    ctx.fillStyle = fg;
     ctx.fillRect(x + 2, y + 2, 124, 2); ctx.fillRect(x + 2, y + 60, 124, 2);
     ctx.fillRect(x + 2, y + 2, 2, 60); ctx.fillRect(x + 124, y + 2, 2, 60);
-    const word = H_WORDS[i];
-    stamp((c) => { fitFont(c, word, 108, 34); c.fillText(word, 64, 22); }, 128, 42, inverted ? '#0a0a12' : fg, x, y + 4);
-    glyphRow(x + 22, y + 44, 6, 2, inverted ? '#0a0a12' : second);
-    SIGN_H.push({ uv: [x / W, 1 - (y + 64) / H, (x + 128) / W, 1 - y / H], color: new THREE.Color(fg) });
-  }
+    stamp((c) => { fitFont(c, word, 108, 34); c.fillText(word, 64, 22); }, 128, 42, fg, x, y + 4);
+    glyphRow(x + 22, y + 44, 6, 2, inverted ? INK : FAINT);
+  });
 
-  for (let i = 0; i < 15; i++) {
-    const x = i * 32, y = 128;
-    const fg = SIGN_PAL[(i * 3 + 1) % SIGN_PAL.length];
-    const inverted = i % 4 === 3;
-    ctx.fillStyle = inverted ? fg : dim(fg, 0.12);
+  V_WORDS.forEach((word, i) => {
+    const [x, y] = vAt(i);
+    const inverted = i % 4 === 3, fg = inverted ? INK : '#ffffff';
+    ctx.fillStyle = inverted ? '#fff' : BOARD;
     ctx.fillRect(x, y, 32, 128);
-    ctx.fillStyle = inverted ? '#0a0a12' : fg;
+    ctx.fillStyle = fg;
     ctx.fillRect(x + 1, y + 1, 30, 1); ctx.fillRect(x + 1, y + 126, 30, 1);
     ctx.fillRect(x + 1, y + 1, 1, 126); ctx.fillRect(x + 30, y + 1, 1, 126);
-    const word = V_WORDS[i];
     const lh = 120 / word.length;
     stamp((c) => {
       c.font = `900 ${Math.floor(Math.min(26, lh * 0.95))}px ${FONT}`;
       for (let k = 0; k < word.length; k++) c.fillText(word[k], 16, 4 + lh * (k + 0.5));
-    }, 32, 128, inverted ? '#0a0a12' : fg, x, y);
-    SIGN_V.push({ uv: [x / W, 1 - (y + 128) / H, (x + 32) / W, 1 - y / H], color: new THREE.Color(fg) });
-  }
+    }, 32, 128, fg, x, y);
+  });
 
   ctx.fillStyle = '#fff';
-  ctx.fillRect(480, 128, 32, 128);
+  ctx.fillRect(960, 256, 64, 256);
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
