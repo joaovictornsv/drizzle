@@ -28,7 +28,7 @@
 // Needs an unlocked X11 session (it records what is on screen), Chrome (CHROME=/path
 // if it is not `google-chrome`), ffmpeg and pactl. While it records, the game's sound
 // goes to a private output, so it is not heard on the speakers; leave the screen alone.
-// The whole flow, from asking what to record to publishing it: .claude/skills/record-video/SKILL.md
+// The whole flow, from asking what to record to publishing it: .ai/skills/record-video/SKILL.md
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

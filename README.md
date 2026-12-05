@@ -175,7 +175,7 @@ npm run perf -- --help            # everything else
 ```
 
 It needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`).
-`.claude/skills/perf-check/SKILL.md` describes how to run a whole check and read the
+`.ai/skills/perf-check/SKILL.md` describes how to run a whole check and read the
 numbers; Claude Code picks it up as the `perf-check` skill.
 
 ## How it is put together
