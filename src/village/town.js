@@ -411,15 +411,14 @@ function lay() {
       const f = { x: at.x + sx * off, z: at.z + sz * off, ux: at.tx * side, uz: at.tz * side, hx: 3.6, hz: 2.4 };
       feet.push(f);
       solid(f.x, f.z, f.ux, f.uz, f.hx, f.hz, y - 5, y);
-      for (const [lx, lz, hx, hz] of [[0, f.hz - 0.3, f.hx, 0.3], [-f.hx + 0.3, 0, 0.3, f.hz], [f.hx - 0.3, 0, 0.3, f.hz]]) {
-        solid(f.x + lx * f.ux - lz * f.uz, f.z + lx * f.uz + lz * f.ux, f.ux, f.uz, hx, hz, y, y + 0.7);
-      }
+      // Its low wall, seaward and at the two ends: centre and half sizes in its own frame.
+      const parts = [[0, f.hz - 0.3, f.hx, 0.3], [-f.hx + 0.3, 0, 0.3, f.hz], [f.hx - 0.3, 0, 0.3, f.hz]];
+      for (const [lx, lz, hx, hz] of parts) solid(f.x + lx * f.ux - lz * f.uz, f.z + lx * f.uz + lz * f.ux, f.ux, f.uz, hx, hz, y, y + 0.7);
       const dx = MARKET.x - f.x, dz = MARKET.z - f.z, l = Math.hypot(dx, dz);
       add(f.x, f.z, (B) => {
         B.at(f.x, y, f.z, f.ux, f.uz);
         B.S.box(-f.hx, -5, -f.hz, f.hx, 0, f.hz, PAVING, { top: 11 });
-        B.S.box(-f.hx, 0, f.hz - 0.6, f.hx, 0.7, f.hz, STONE);
-        for (const sx of [-1, 1]) B.S.box(sx * f.hx - 0.3, 0, -f.hz, sx * f.hx + 0.3, 0.7, f.hz - 0.6, STONE);
+        for (const [lx, lz, hx, hz] of parts) B.S.box(lx - hx, 0, lz - hz, lx + hx, 0.7, lz + hz, STONE);
         // The bench faces along its own z: turned to look at the fish market across the water.
         B.at(f.x, y, f.z, dz / l, -dx / l);
         bench(B.T, 0, 0, -0.3);
