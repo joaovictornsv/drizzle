@@ -42,6 +42,7 @@ const STYLE = {
 //   neon: strips, bands and vending machines; shop: lit shopfronts; awning: over them
 //   signH, signV: which signs of the atlas hang here, by their colour
 //   lamps: street lamps (the first, or any of them in the old town) and the lights in trees
+//   flood: floodlights in the working districts (optional, falls back to the street lamp)
 //   lantern: strings over the street and round stalls; foliage: trees; boxes: containers
 //   style: this district's own share of what STYLE gives its kind
 const hex = (...list) => list.map(lin);
