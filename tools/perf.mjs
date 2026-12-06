@@ -16,13 +16,12 @@
 //   --ref=<git ref>   measure that commit instead of the working tree (in a temporary worktree)
 //   --url=<url>       measure a server that is already running; the URL must end in ?auto
 //   --dpr=<n>         device pixel ratio (default 1); the game itself never goes above 1.5
-//   --map=<id>        which map: island (default) or village. Each has its own views and scenes
 //   --only=a,b        only these scenes, views or toggles
-//   --theme=<id>      theme to measure in (default: cyberpunk on the island, golden in the village)
+//   --theme=<id>      theme to measure in (default: cyberpunk)
 //   --hour=<n>        with --theme=cycle: the hour the clock is held at (23 is deep night, 12 midday)
 //   --profile         frames, gen: add a CPU profile, self time per function
 //   --gpu             toggle: compare GPU time of the render instead of whole-frame time
-//   --view=<name>     toggle: where to stand (island: street, downtown, skyline; village: street, lane, high; default street)
+//   --view=<name>     toggle: where to stand (street, downtown, skyline; default street)
 //   --repeat=<n>      toggle: on/off pairs per item (default 3)
 //   --on=<js> --off=<js>   toggle: your own switch, JavaScript run in the page (g is window.__g)
 //   --at=<js>         shots: one more view, called `at`, as JavaScript run in the page (e.g. --at='__perf.foot(x, z, yaw, pitch)')
@@ -43,13 +42,12 @@ const args = process.argv.slice(2);
 const command = args.find((a) => !a.startsWith('--')) || 'frames';
 const has = (k) => args.includes(`--${k}`);
 const opt = (k, d = '') => { const a = args.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const MAP = opt('map', 'island');
 const only = opt('only') ? opt('only').split(',') : null;
 const wanted = (name) => !only || only.includes(name);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (v, n) => String(v).padStart(n);
 
-if (has('help') || !COMMANDS.includes(command) || !['island', 'village'].includes(MAP)) {
+if (has('help') || !COMMANDS.includes(command)) {
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith('//'))).map((l) => l.slice(3)).join('\n'));
   process.exit(has('help') ? 0 : 1);
 }
@@ -99,7 +97,7 @@ async function serve() {
     server: { host: '127.0.0.1', port: 5199, hmr: false, watch: null, fs: { strict: false } },
   });
   await server.listen();
-  return `http://127.0.0.1:${server.httpServer.address().port}/?auto${MAP === 'island' ? '' : `&map=${MAP}`}`;
+  return `http://127.0.0.1:${server.httpServer.address().port}/?auto`;
 }
 
 // --- Chrome, driven over its debugging protocol ------------------------------
@@ -163,7 +161,7 @@ async function openChrome(url) {
   }
   const loadMs = Date.now() - t0;
   await page(PAGE_LIB);
-  await run(`g.setTheme('${opt('theme', MAP === 'island' ? 'cyberpunk' : 'golden')}'); g.setRain(true);`);
+  await run(`g.setTheme('${opt('theme', 'cyberpunk')}'); g.setRain(true);`);
   // The cycle's clock runs by itself: hold it, so two runs show the same hour.
   if (opt('hour')) await run(`Object.defineProperty(g.sky, 'hour', { get: () => ${Number(opt('hour'))}, set() {} });`);
   await sleep(4000); // the theme eases in, shaders finish building
@@ -277,33 +275,15 @@ const PAGE_LIB = `window.__perf = {
     g.city.update(x, z, 9999);
   },
 
-  // The same two for any map, which need the game's own stand() (newer commits only).
-  // On foot at a point; y is the ground's own height there unless given. With no point: where the game begins.
-  at(x, z, yaw = 0, pitch = 0, y) {
+  // These need the game's own stand() (newer commits only).
+  // On foot at a point. With no point: where the game begins.
+  at(x, z, yaw = 0, pitch = 0) {
     const g = window.__g;
     g.view();
-    if (g.mode === 'drive') { g.car.pos.copy(this.home.pos); g.car.yaw = this.home.yaw; g.car.vel.set(0, 0, 0); g.car.thr = 0; g.car.afloat = true; }
+    if (g.mode === 'drive') { g.car.pos.copy(this.home.pos); g.car.yaw = this.home.yaw; g.car.vel.set(0, 0, 0); }
     g.input.keys.clear();
-    if (x === undefined) { g.stand(0, 0, 0); g.world.begin(g.player); } else g.stand(x, y ?? g.city.groundY(x, z), z, yaw, pitch);
+    if (x === undefined) { g.stand(0, 0, 0); g.world.begin(g.player); } else g.stand(x, 0, z, yaw, pitch);
     g.city.update(g.player.pos.x, g.player.pos.z, 9999);
-  },
-
-  // In the seaplane, in the air at a point, under way along yaw.
-  fly(x, y, z, yaw) {
-    const g = window.__g, c = g.car;
-    g.view();
-    if (g.mode !== 'drive') g.enterCar();
-    g.input.keys.clear();
-    c.pos.set(x, y, z); c.vel.set(-Math.sin(yaw) * 40, 0, -Math.cos(yaw) * 40);
-    c.yaw = yaw; c.yawVel = 0; c.camYaw = yaw; c.orbYaw = 0; c.orbPitch = 0; c.autopilot = false; c.afloat = false; c.thr = 1;
-    g.city.update(x, z, 9999);
-  },
-
-  // The camera held at a point, with you on foot where the game begins.
-  hold(x, y, z, yaw, pitch) {
-    this.at();
-    window.__g.view(x, y, z, yaw, pitch);
-    window.__g.city.update(x, z, 9999);
   },
 
   // Draw the city with a plain material in place of the facade shader (or put it back).
@@ -318,13 +298,8 @@ const PAGE_LIB = `window.__perf = {
 };
 window.__perf.home = { pos: window.__g.car.pos.clone(), yaw: window.__g.car.yaw };`;
 
-// Where to stand, for each map. Each is JavaScript run in the page.
-const VIEWS = MAP === 'village' ? {
-  street: '__perf.at()', // where the game begins: on the quay, looking along the harbour front
-  lane: '__perf.at(-50.1, -144.3, -1.4, 0.05)', // up in the Old Town, looking along a lane of houses
-  high: '__perf.hold(-60, 170, 330, -0.1, -0.5)', // high over the bay, the whole hillside in view
-  pier: '__perf.at(118, 70, 0.55, 0.06, 1.5)', // near the end of the pier, looking back at the town
-} : {
+// Where to stand. Each is JavaScript run in the page.
+const VIEWS = {
   street: '__perf.foot(5.4, 40, 0, 0)', // the spawn point, looking up the street
   downtown: '__perf.foot(82, -200, -Math.PI / 2, 0.25)', // at the foot of Drizzle Tower, looking up
   skyline: '__perf.car(3, 260, 300, 0)', // hovering high over the centre
@@ -339,18 +314,10 @@ const VIEWS = MAP === 'village' ? {
   border: '__perf.foot(-477, -322, 0, 0.08)', // where two meet: Misty Hollow on the left of the street, the Lantern Quarter on the right
   garden: '__perf.foot(163, -570, 0, 0.08)',
 };
-const SHOTS_ONLY = ['harbour', 'pier', 'lantern', 'misty', 'dawnside', 'stillwater', 'foundry', 'docks', 'border', 'garden', 'at']; // views that are only for pictures
+const SHOTS_ONLY = ['harbour', 'lantern', 'misty', 'dawnside', 'stillwater', 'foundry', 'docks', 'border', 'garden', 'at']; // views that are only for pictures
 
 // What to measure in `frames`: [set up, seconds to sample, tidy up].
-const SCENES = MAP === 'village' ? {
-  street: [VIEWS.street, 6, ''],
-  lane: [VIEWS.lane, 6, ''],
-  high: [VIEWS.high, 6, 'g.view()'],
-  // Flat out along the coast in the seaplane, from one end of the map to the other, so blocks stream in the whole time.
-  flight: [`__perf.fly(-700, 70, 150, -Math.PI / 2); g.setPace('car', 2); await __perf.wait(800); g.input.keys.add('KeyW'); await __perf.wait(1000)`, 12, `g.input.keys.clear(); g.setPace('car', 1)`],
-  minimap: [`${VIEWS.street}; g.setMinimap(true)`, 6, 'g.setMinimap(false)'],
-  bigmap: [`${VIEWS.street}; g.openMap()`, 6, 'g.closeMap()'],
-} : {
+const SCENES = {
   street: [VIEWS.street, 6, ''],
   downtown: [VIEWS.downtown, 6, ''],
   skyline: [VIEWS.skyline, 6, ''],
@@ -359,8 +326,8 @@ const SCENES = MAP === 'village' ? {
   minimap: [`${VIEWS.street}; g.setMinimap(true)`, 6, 'g.setMinimap(false)'],
   bigmap: [`${VIEWS.street}; g.openMap()`, 6, 'g.closeMap()'],
 };
-// How a map's blocks are built, for `gen` and `hash`: [module, function, blocks each way from the middle].
-const GEN = MAP === 'village' ? ['/src/village/build.js', 'genBlock', 17] : ['/src/city.js', 'genChunk', 12];
+// How the city's blocks are built, for `gen` and `hash`: [module, function, blocks each way from the middle].
+const GEN = ['/src/city.js', 'genChunk', 12];
 
 // Things to switch for `toggle`: [on, off]. The picture may change; only the cost matters.
 const samples = (n) => `g.post.target.samples = ${n}; g.post.target.dispose()`;
@@ -474,7 +441,7 @@ const commands = {
   },
 
   async hash(head) {
-    const span = GEN[2] + (MAP === 'island' ? 1 : 0);
+    const span = GEN[2] + 1;
     const r = await run(`const genChunk = (await import('${GEN[0]}')).${GEN[1]};
       let h = 2166136261, bytes = 0, verts = 0, colliders = 0;
       const eat = (arr) => { const b = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 16777619) >>> 0; } bytes += b.length; };
@@ -487,12 +454,6 @@ const commands = {
           verts += geo.attributes.position.count; geo.dispose();
         }
         for (const c of ch.colliders || []) { eat(new Float64Array([c.x0, c.x1, c.z0, c.z1, c.y0, c.y1])); colliders++; }
-      }
-      // The village keeps what stops you apart from its blocks: each box is counted once.
-      const boxes = new Set();
-      if (g.city.solids) for (const k of [...g.city.solids.keys()].sort((a, b) => a - b)) for (const c of g.city.solids.get(k)) {
-        if (boxes.has(c)) continue;
-        boxes.add(c); eat(new Float64Array([c.x, c.z, c.ux, c.uz, c.hx, c.hz, c.y0, c.y1])); colliders++;
       }
       return { hash: h.toString(16), bytes, verts, colliders };`);
     console.log(`${head}\ncity ${r.hash}  (${r.verts} vertices, ${r.colliders} colliders, ${r.bytes} bytes)`);

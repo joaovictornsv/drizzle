@@ -5,25 +5,24 @@
 //   node tools/record.mjs [options]          (or: npm run record -- [options])
 //
 // Options
-//   --map=<id>          island (default) or village
 //   --mode=<m>          walk (default) or fly
 //   --stops=a,b,c       the route, 1 to 8 stops. Each is a landmark id (hotel, tower, pier...),
 //                       a district (Downtown, lantern, harbour...: any word of its name), or a
-//                       point: cx:cz blocks on the island, x:z metres in the village. --list shows them
+//                       point: cx:cz blocks. --list shows them
 //   --loop              go round the route again and again (needs 3 stops or more)
-//   --theme=<id>        sky and light (default: the map's own). --list shows them
+//   --theme=<id>        sky and light (default: cycle). --list shows them
 //   --duration=<t>      length of the video, as seconds or m:ss / h:mm:ss. Without it the
 //                       recording ends a few seconds after the last stop (at most 30 minutes)
 //   --pace=<p>          slow (default), normal or fast: walking and flying alike
 //   --rain              let it rain (default: dry)
 //   --hud               keep the HUD and on-screen messages (default: hidden)
 //   --music=<0-100>     music volume in percent (default 40)
-//   --ambient=<0-100>   the map's ambient sound: rain on the island, the harbour in the village (default 5)
+//   --ambient=<0-100>   rain sound volume in percent (default 5)
 //   --fps=<n>           frames per second (default 60)
-//   --out=<file>        where the video goes (default: ~/Videos/drizzle-<map>-<mode>-<theme>-<date>.mp4)
+//   --out=<file>        where the video goes (default: ~/Videos/drizzle-<mode>-<theme>-<date>.mp4)
 //   --test=<seconds>    a short test take instead (default 10), saved to a temporary file; reports the frame rate
 //   --igpu              render on the built-in graphics instead of the NVIDIA card
-//   --list              print the stops and themes of --map, and quit
+//   --list              print the stops and themes, and quit
 //
 // Needs an unlocked X11 session (it records what is on screen), Chrome (CHROME=/path
 // if it is not `google-chrome`), ffmpeg and pactl. While it records, the game's sound
@@ -42,48 +41,37 @@ const opt = (k, d = '') => { const a = args.find((x) => x.startsWith(`--${k}=`))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const die = (msg) => { console.error(msg); process.exit(1); };
 
-const MAP = opt('map', 'island'), MODE = opt('mode', 'walk');
+const MODE = opt('mode', 'walk');
 const PACES = ['slow', 'normal', 'fast'], PACE = PACES.indexOf(opt('pace', 'slow'));
-if (has('help') || !['island', 'village'].includes(MAP) || !['walk', 'fly'].includes(MODE) || PACE < 0) {
+if (has('help') || !['walk', 'fly'].includes(MODE) || PACE < 0) {
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith('//'))).map((l) => l.slice(3)).join('\n'));
   process.exit(has('help') ? 0 : 1);
 }
 
-// --- what the map offers -----------------------------------------------------
+// --- what the city offers ----------------------------------------------------
 // Read from the game's own files, so the list never falls behind them.
-const themesOf = (map) => {
-  const src = readFileSync(join(ROOT, map === 'island' ? 'src/sky.js' : 'src/village/index.js'), 'utf8');
+const themesOf = () => {
+  const src = readFileSync(join(ROOT, 'src/sky.js'), 'utf8');
   const block = src.slice(src.indexOf('THEMES = {'), src.indexOf('\n};', src.indexOf('THEMES = {')));
   return [...block.matchAll(/^ {2}(\w+): \{\s*name: '([^']+)'/gm)].map((m) => ({ id: m[1], name: m[2] }));
 };
-const DEFAULT_THEME = MAP === 'island' ? 'cycle' : 'golden';
-async function places(map) {
-  if (map === 'island') {
-    const M = await import(join(ROOT, 'src/map.js'));
-    const landmarks = M.LANDMARKS.map((l) => ({ id: l.id, name: l.name, at: [l.cx, l.cz] }));
-    const districts = Object.entries(M.DISTRICTS).filter(([k]) => k !== '~').map(([k, d]) => {
-      const cells = [];
-      for (let r = 0; r < M.SIZE; r++) for (let c = 0; c < M.SIZE; c++) if (M.cell(c - M.HALF, r - M.HALF) === k) cells.push([c - M.HALF, r - M.HALF]);
-      const mx = cells.reduce((s, p) => s + p[0], 0) / cells.length, mz = cells.reduce((s, p) => s + p[1], 0) / cells.length;
-      const at = cells.reduce((b, p) => (Math.hypot(p[0] - mx, p[1] - mz) < Math.hypot(b[0] - mx, b[1] - mz) ? p : b));
-      return { id: d.name.toLowerCase(), name: d.name, note: d.note, at };
-    });
-    return { landmarks, districts };
-  }
-  const L = await import(join(ROOT, 'src/village/land.js'));
-  const landmarks = L.LANDMARKS.map((l) => ({ id: l.id, name: l.name, at: [Math.round(l.x), Math.round(l.z)] }));
-  const districts = Object.entries(L.DISTRICTS).filter(([k]) => k !== 'bay').map(([k, d]) => {
-    let sx = 0, sz = 0, n = 0;
-    for (let x = -L.LIMIT; x <= L.LIMIT; x += 10) for (let z = L.MID.z - L.LIMIT; z <= L.MID.z + L.LIMIT; z += 10)
-      if (Math.hypot(x - L.MID.x, z - L.MID.z) < L.LIMIT - 80 && L.districtAt(x, z) === k) { sx += x; sz += z; n++; }
-    return { id: k, name: d.name, note: d.note, at: [Math.round(sx / n), Math.round(sz / n)] };
+const DEFAULT_THEME = 'cycle';
+async function places() {
+  const M = await import(join(ROOT, 'src/map.js'));
+  const landmarks = M.LANDMARKS.map((l) => ({ id: l.id, name: l.name, at: [l.cx, l.cz] }));
+  const districts = Object.entries(M.DISTRICTS).filter(([k]) => k !== '~').map(([k, d]) => {
+    const cells = [];
+    for (let r = 0; r < M.SIZE; r++) for (let c = 0; c < M.SIZE; c++) if (M.cell(c - M.HALF, r - M.HALF) === k) cells.push([c - M.HALF, r - M.HALF]);
+    const mx = cells.reduce((s, p) => s + p[0], 0) / cells.length, mz = cells.reduce((s, p) => s + p[1], 0) / cells.length;
+    const at = cells.reduce((b, p) => (Math.hypot(p[0] - mx, p[1] - mz) < Math.hypot(b[0] - mx, b[1] - mz) ? p : b));
+    return { id: d.name.toLowerCase(), name: d.name, note: d.note, at };
   });
   return { landmarks, districts };
 }
 
-const P = await places(MAP), THEMES = themesOf(MAP);
+const P = await places(), THEMES = themesOf();
 if (has('list')) {
-  console.log(`${MAP}\n\nLandmarks (id: name)`);
+  console.log('Landmarks (id: name)');
   for (const l of P.landmarks) console.log(`  ${l.id.padEnd(12)} ${l.name}`);
   console.log('\nDistricts (any word of the name)');
   for (const d of P.districts) console.log(`  ${d.name.padEnd(18)} ${d.note}`);
@@ -100,12 +88,12 @@ const find = (word) => {
     || P.districts.find((d) => d.id === w || d.name.toLowerCase() === w)
     || P.landmarks.find((l) => l.name.toLowerCase().includes(w))
     || P.districts.find((d) => d.name.toLowerCase().split(/\s+/).includes(w))
-    || die(`No stop called "${word}" on the ${MAP}. node tools/record.mjs --map=${MAP} --list`);
+    || die(`No stop called "${word}". node tools/record.mjs --list`);
 };
 const STOPS = opt('stops').split(',').filter(Boolean).map(find);
 if (!STOPS.length || STOPS.length > 8) die('Give the route as --stops=a,b,c (1 to 8 stops)');
 const THEME = opt('theme', DEFAULT_THEME);
-if (!THEMES.some((t) => t.id === THEME)) die(`No theme "${THEME}" on the ${MAP}: ${THEMES.map((t) => t.id).join(', ')}`);
+if (!THEMES.some((t) => t.id === THEME)) die(`No theme "${THEME}": ${THEMES.map((t) => t.id).join(', ')}`);
 const LOOP = has('loop');
 if (LOOP && STOPS.length < 3) die('--loop needs 3 stops or more');
 
@@ -119,7 +107,7 @@ const MUSIC = pct('music', '40'), AMBIENT = pct('ambient', '5'), RAIN = has('rai
 
 const tmp = mkdtempSync(join(tmpdir(), 'drizzle-rec-'));
 const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
-const OUT = TEST ? join(tmp, 'test.mp4') : resolve(opt('out', join(homedir(), 'Videos', `drizzle-${MAP}-${MODE}-${THEME}-${stamp}.mp4`)));
+const OUT = TEST ? join(tmp, 'test.mp4') : resolve(opt('out', join(homedir(), 'Videos', `drizzle-${MODE}-${THEME}-${stamp}.mp4`)));
 
 // --- the screen to record ------------------------------------------------------
 // The laptop's own screen (eDP), or the first 1920x1080 one; the game fills it.
@@ -156,7 +144,7 @@ server = await createServer({
   server: { host: '127.0.0.1', port: 5198, hmr: false, watch: null, fs: { strict: false } },
 });
 await server.listen();
-const URL_ = `http://127.0.0.1:${server.httpServer.address().port}/?auto&map=${MAP}`;
+const URL_ = `http://127.0.0.1:${server.httpServer.address().port}/?auto`;
 
 // Render on the NVIDIA card when there is one (PRIME offload); the Intel one draws the game at 40 fps or less.
 // Chrome only finds it through NVIDIA's EGL driver with ANGLE on EGL. --igpu keeps the built-in one.
@@ -201,13 +189,11 @@ async function page(expression) {
 await send('Page.enable'); await send('Runtime.enable');
 
 // Settings go in before the game loads, as if a player had chosen them before.
-const routeKey = MAP === 'island' ? 'drizzle.route' : `drizzle.route.${MAP}`;
-const bed = MAP === 'village' ? 'sea' : null;
-const sound = { vol: { music: MUSIC, rain: AMBIENT, ...(bed && { [bed]: AMBIENT }) }, on: { music: MUSIC > 0, rain: AMBIENT > 0, ...(bed && { [bed]: AMBIENT > 0 }) } };
+const sound = { vol: { music: MUSIC, rain: AMBIENT }, on: { music: MUSIC > 0, rain: AMBIENT > 0 } };
 const store = {
-  'drizzle.map': MAP, 'drizzle.theme': THEME, 'drizzle.rain': RAIN ? '1' : '0', 'drizzle.minimap': '0',
+  'drizzle.theme': THEME, 'drizzle.rain': RAIN ? '1' : '0', 'drizzle.minimap': '0',
   'drizzle.pace': JSON.stringify({ walk: PACE, car: PACE }), 'drizzle.sound': JSON.stringify(sound),
-  [routeKey]: JSON.stringify({ stops: STOPS.map((s) => s.at), loop: LOOP }),
+  'drizzle.route': JSON.stringify({ stops: STOPS.map((s) => s.at), loop: LOOP }),
 };
 await send('Page.addScriptToEvaluateOnNewDocument', {
   source: `try { const s = ${JSON.stringify(store)}; if (!sessionStorage.getItem('rec')) { for (const k in s) localStorage.setItem(k, s[k]); sessionStorage.setItem('rec', '1'); } } catch {}
@@ -232,7 +218,7 @@ const state = await page(`(async () => {
     gpu: (() => { const gl = g.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'; })() };
 })()`);
 console.log('ready', JSON.stringify(state));
-if (!state.on) die(`The route did not start (${state.stops} of ${STOPS.length} stops taken). In the village a walk's stops must be near a path.`);
+if (!state.on) die(`The route did not start (${state.stops} of ${STOPS.length} stops taken).`);
 if (state.stops < STOPS.length) console.log(`Only ${state.stops} of ${STOPS.length} stops were taken: the rest are out of reach for a ${MODE}.`);
 
 // --- the recording -------------------------------------------------------------
@@ -276,7 +262,7 @@ console.log(JSON.stringify({
   file: OUT, duration: clock(Number(probe.format.duration)), seconds: Math.round(Number(probe.format.duration)),
   resolution: `${v.width}x${v.height}`, fps: FPS, size: `${(statSync(OUT).size / 2 ** 20).toFixed(0)} MB`,
   audio: probe.streams.some((x) => x.codec_type === 'audio'),
-  map: MAP, mode: MODE, theme: THEME, rain: RAIN, pace: PACES[PACE], stops: STOPS.map((s) => s.name), loop: LOOP,
+  mode: MODE, theme: THEME, rain: RAIN, pace: PACES[PACE], stops: STOPS.map((s) => s.name), loop: LOOP,
   gameFps, worstFrameMs: Math.round(worst), dupFrames: Number(progress.dup_frames || 0), dropFrames: Number(progress.drop_frames || 0),
   keptUp: gameFps >= FPS * 0.9,
 }, null, 2));
