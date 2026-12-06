@@ -1,18 +1,16 @@
 ---
 name: record-video
-description: Record a background video of the Drizzle game (a walk or a flight along a route, no HUD, with the game's music and ambient sound) with tools/record.mjs, then write its YouTube title and description and its entry for the free videos page, and once the user sends the YouTube and Drive links, open the PR that adds it to the page. Use when asked to record, film or make a video of the game, a walk, a flight or a flyover.
+description: Record a background video of the Drizzle game (a walk or a flight along a route, no HUD, with the game's music and ambient sound) with tools/record.mjs, check it and hand over the file. Use when asked to record, film or make a video of the game, a walk, a flight or a flyover.
 ---
 
 # Record a video
 
-The videos are for the free background videos page (issue #14). The flow is:
+The flow is:
 
 1. Ask what to record.
 2. Make a test take.
 3. Record.
-4. Check the video and hand over the upload details.
-5. The user uploads the video and sends the links.
-6. Open a PR that adds the video to the page.
+4. Check the video and hand over the file.
 
 `tools/record.mjs` does the recording. It starts its own Vite server and a fullscreen
 Chrome on the laptop screen, loads the game with the chosen settings, and starts the
@@ -94,85 +92,8 @@ fails partway, say so, and don't hand over a broken file.
    `ffmpeg -i <file> -vf "fps=10/<seconds>,scale=480:-1,tile=5x2" -frames:v 1 sheet.png`.
    Look at it. Check that the route stays on its way and doesn't stand still or circle
    for long.
-2. Write `<file>.json` next to the video. It has the upload details below, so they
-   survive the session. Show the user:
-   - the video, as a link to the file, and the contact sheet;
-   - the YouTube **title** and **description**, ready to paste;
-   - the upload settings: **Unlisted**, *No, it's not made for kids*, category
-     *Gaming*. Name the Drive file `<id>.mp4` and share it as *Anyone with the link*.
-
-### The details
-
-- **id**: kebab-case from map, mood and kind, e.g. `village-golden-flight`,
-  `island-rainy-night-walk`. Add `-2` and so on if `videos/videos.json` already has it.
-- **title**: about mood, not about the map, e.g. *Golden hour flight over a fishing village*.
-  It is the page title. The YouTube title adds ` · Drizzle (no copyright background)`.
-- **YouTube description**, in this order:
-
-  ```
-  <one or two calm sentences: what you see, the mood, the time of day>
-
-  Free to use, including in monetised work. Credit is welcome but not required:
-  Footage: Drizzle (https://drizzle.joaovictornsv.dev)
-
-  Download the original 1080p60 file: https://drizzle.joaovictornsv.dev/videos/
-  Walk it yourself: https://drizzle.joaovictornsv.dev/?map=<map>
-
-  Route: <stop> → <stop> → … · Theme: <theme name> · <dry|rain> · Sound: the game's own music and ambience
-  ```
-
-- **videos.json entry** (the fields from #14):
-
-  ```json
-  {
-    "id": "village-golden-flight",
-    "title": "Golden hour flight over a fishing village",
-    "map": "village",
-    "kind": "flight",
-    "duration": "12:04",
-    "resolution": "1920x1080",
-    "fps": 60,
-    "weather": "clear",
-    "time": "dusk",
-    "youtube": "",
-    "download": "",
-    "size": "1.1 GB",
-    "added": "<today, YYYY-MM-DD>"
-  }
-  ```
-
-  - `kind`: `walk`, or `flight` for `--mode=fly`.
-  - `weather`: `rain` with `--rain`, `fog` for the `mist` themes, `clear` otherwise.
-  - `time` from the theme:
-
-    | Theme | time |
-    |---|---|
-    | sunny | day |
-    | mist (island) | day |
-    | mist (village) | morning |
-    | golden, sunset | dusk |
-    | cyberpunk, dark | night |
-    | cycle | `dusk to night` (it starts at 19:18 and keeps going) |
-
-  - `duration` and `size` come from the summary. Use `m:ss`, or `h:mm:ss` over an hour.
-
-## 5. Links in, PR out
-
-The user sends a YouTube link and a Google Drive link.
-
-- **youtube**: the video id from `youtu.be/<id>`, `youtube.com/watch?v=<id>` or `/shorts/<id>`.
-- **download**: the Drive file id from `drive.google.com/file/d/<id>/...` or `?id=<id>`.
-  The page builds the download link from it.
-
-Read the entry from `<file>.json` (or rebuild it if it is missing), fill in both fields
-and add it to the end of `videos/videos.json`.
-
-1. Branch from an up-to-date `main`: `video/<id>`. Commit only `videos/videos.json`,
-   with the message `Add <title> to the videos page`.
-2. Push, open the PR (title as the commit, body: what the video shows, its YouTube
-   link, the duration and size), and link it.
-3. If `videos/videos.json` doesn't exist yet, the page isn't built yet (#14). Don't
-   create it. Say so, and leave the entry in `<file>.json` to be added with the page.
+2. Show the user the video, as a link to the file, and the contact sheet, with the
+   duration and size from the summary.
 
 ## Notes
 
