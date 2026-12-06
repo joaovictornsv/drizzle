@@ -234,11 +234,12 @@ export class Tour {
     if (car.afloat && this.taxi) {
       // Down on the water: on to the stop slowly, too slowly to lift off, and stop there,
       // or where it gets no nearer (the quay, a moored plane).
-      if (d < this.near - 0.5) { this.near = d; this.stall = 0; } else this.stall += dt;
-      const err = angDiff(want, car.yaw), done = d < BERTH || this.stall > 4;
+      const err = angDiff(want, car.yaw), turning = Math.abs(err) > 1.2; // turning round on the spot is not stuck
+      if (turning || d < this.near - 0.5) { this.near = d; this.stall = 0; } else this.stall += dt;
+      const done = d < BERTH || this.stall > 4;
       g.steer = d < BERTH ? 0 : clamp(err * 2, -1, 1);
       g.lift = 0;
-      g.thr = done || Math.abs(err) > 1.2 ? 0 : clamp(d / 120, 0.05, 0.2) / car.pace;
+      g.thr = done || turning ? 0 : clamp(d / 120, 0.05, 0.2) / car.pace;
       if (done && car.speed < 0.5) { const name = this.next; this.stop(); this.say(`Down on the water: ${name}`); }
       return;
     }
@@ -273,7 +274,7 @@ export class Tour {
     // Keep inside the play area: turn for the middle of the bay when the stop is past its edge.
     if (Math.hypot(p.x - MID.x, p.z - MID.z) > LIMIT - 40) want = facing(MID.x - p.x, MID.z - p.z);
     g.steer = clamp(angDiff(want, car.yaw) * 1.8, -1, 1);
-    g.thr = down ? clamp(d / 300, 0.2, 0.6) : 0.6; // power off as it comes in
+    g.thr = down ? Math.min(0.6, clamp(d / 300, 0.2, 0.6) / car.pace) : 0.6; // power off as it comes in, to the same speed at any pace
     g.lift = clamp((Math.min(need, CEILING - 10) - p.y) / 8, -0.5, 1);
     if (!down && p.y < SEA + 12 && g.lift < 0.3) g.lift = 0.3; // never back onto the water before the end
   }
