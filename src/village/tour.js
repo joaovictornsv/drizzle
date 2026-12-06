@@ -162,12 +162,6 @@ export class Tour {
     this.car.guide = null;
   }
 
-  // Flying the last leg of a route that ends there, to a stop on the water: it comes down on it.
-  get alighting() {
-    const s = this.run[this.i];
-    return this.kind === 'drive' && this.i === this.run.length - 1 && !this.round && this.city.water(s.x, s.z);
-  }
-
   update(dt) {
     if (!this.on) return;
     this.t += dt;
@@ -228,7 +222,7 @@ export class Tour {
     const dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz), g = this.steer;
     let want = facing(dx, dz);
     car.guide = g;
-    const down = this.alighting;
+    const down = this.i === this.run.length - 1 && !this.round && city.water(s.x, s.z); // the last leg of a one-way route, to water: come down on it
 
     if (car.afloat && down && this.up && !this.taxi) { this.taxi = true; this.fresh(); }
     if (car.afloat && this.taxi) {
@@ -240,7 +234,7 @@ export class Tour {
       g.steer = d < BERTH ? 0 : clamp(err * 2, -1, 1);
       g.lift = 0;
       g.thr = done || turning ? 0 : clamp(d / 120, 0.05, 0.2) / car.pace;
-      if (done && car.speed < 0.5) { const name = this.next; this.stop(); this.say(`Down on the water: ${name}`); }
+      if (done && car.speed < 0.5) { const name = this.next; car.thr = 0; this.stop(); this.say(`Down on the water: ${name}`); }
       return;
     }
     if (car.afloat) {
