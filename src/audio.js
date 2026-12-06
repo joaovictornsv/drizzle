@@ -27,7 +27,6 @@ export class AudioSys {
     // Listener settings: volume 0..1 and on/off for music and rain.
     this.vol = { music: 0.4, rain: 0.05 };
     this.on = { music: true, rain: true };
-    this.kinds = Object.keys(this.vol);
     try {
       const saved = JSON.parse(localStorage.getItem('drizzle.sound') || 'null');
       if (saved) { Object.assign(this.vol, saved.vol); Object.assign(this.on, saved.on); }
