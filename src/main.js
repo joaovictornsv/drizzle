@@ -29,12 +29,12 @@ const world = makeWorld({ scene, $, pick: (place) => pickPlace(place) });
 const { city, car, parked, map, mini } = world;
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('drizzle.theme'); } catch { /* ignore */ }
-const sky = new Sky(scene, savedTheme, world.sky);
+const sky = new Sky(scene, savedTheme);
 const rain = new Rain(scene);
 const input = new Input(canvas);
 const player = new Player();
 world.begin(player);
-const audio = new AudioSys(world.sound);
+const audio = new AudioSys();
 
 // A little bounce light so nearby walls read while on foot.
 const lantern = new THREE.PointLight(world.lantern.color, 0, 24, 1.0);
@@ -181,24 +181,24 @@ setTheme(sky.theme, false);
 
 // --- sound panel (on the title / pause screen) -----------------------------
 // Music and rain.
-const BEDS = [['music', 'music', 'Music'], ['rain', 'rain', 'Rain']]; // [setting, the id its controls end in, name]
+const BEDS = [['music', 'Music'], ['rain', 'Rain']]; // [setting, which is also the id its controls end in, name]
 function syncSound() {
-  for (const [kind, id] of BEDS) {
-    $(`vol-${id}`).value = Math.round(audio.vol[kind] * 100);
-    $(`pct-${id}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
-    $(`tog-${id}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
-    $(`tog-${id}`).setAttribute('aria-pressed', String(!audio.on[kind]));
+  for (const [kind] of BEDS) {
+    $(`vol-${kind}`).value = Math.round(audio.vol[kind] * 100);
+    $(`pct-${kind}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
+    $(`tog-${kind}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
+    $(`tog-${kind}`).setAttribute('aria-pressed', String(!audio.on[kind]));
   }
 }
 // Clicks in the panel adjust sound; they must not start or resume the game.
 $('sound').addEventListener('click', (e) => e.stopPropagation());
-for (const [kind, id] of BEDS) {
-  $(`vol-${id}`).addEventListener('input', (e) => {
+for (const [kind] of BEDS) {
+  $(`vol-${kind}`).addEventListener('input', (e) => {
     audio.start(); // so changes can be heard while paused
     audio.setVolume(kind, e.target.value / 100);
     syncSound();
   });
-  $(`tog-${id}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
+  $(`tog-${kind}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
 }
 syncSound();
 
@@ -433,7 +433,7 @@ function frame(now) {
     if (input.hit('Digit0')) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 2);
     if (input.hit('KeyN')) { toast(audio.toggle('music') ? 'Music on' : 'Music off', 2); syncSound(); }
     if (input.hit('KeyR')) toast(setRain(!rain.enabled) ? 'Rain on' : 'Rain off', 2);
-    BEDS.forEach(([kind, , name], i) => {
+    BEDS.forEach(([kind, name], i) => {
       const step = input.hit(`Digit${2 * i + 1}`) ? -0.1 : input.hit(`Digit${2 * i + 2}`) ? 0.1 : 0;
       if (!step) return;
       audio.setVolume(kind, Math.round((audio.vol[kind] + step) * 10) / 10);
@@ -510,7 +510,6 @@ function frame(now) {
   // Puddles and the wet sheen follow the rain, and dry out a few seconds after it stops.
   wet += (rain.fade - wet) * Math.min(1, dt * 0.5);
   U.uWet.value = wet;
-  sky.wet = wet;
   live.inCar = mode === 'drive'; live.hour = sky.hour;
   audio.update(live, rain.amount);
 

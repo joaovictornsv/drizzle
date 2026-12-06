@@ -1,8 +1,5 @@
 // The whole soundscape is synthesised here: rain, and a slow generative pad
 // with sparse bell notes. No audio files, and no sound effects by design.
-//
-// A map may bring its own score (chords, the notes the bells pick from, how the
-// pad sounds): see the `score` given to AudioSys.
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const CHORDS = [
@@ -19,11 +16,10 @@ const SCALE = [62, 65, 67, 69, 72, 74, 77, 79, 81];
 const CHORD_LEN = 11;
 
 export class AudioSys {
-  // score: { chords, scale, chordLen, wave, pad } for the music, each optional.
-  constructor(score = {}) {
+  constructor() {
     this.ctx = null;
     this.muted = false;
-    this.score = { chords: CHORDS, scale: SCALE, chordLen: CHORD_LEN, wave: 'sawtooth', pad: 0.03, ...score };
+    this.score = { chords: CHORDS, scale: SCALE, chordLen: CHORD_LEN, wave: 'sawtooth', pad: 0.03 };
     // Listener settings: volume 0..1 and on/off for music and rain.
     this.vol = { music: 0.4, rain: 0.05 };
     this.on = { music: true, rain: true };

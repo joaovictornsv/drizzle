@@ -29,7 +29,6 @@ export function makeWorld({ scene, $, pick }) {
   return {
     id: 'island', name: 'The Island',
     mats, city, car, parked, map, mini,
-    sky: {}, // the sky's own defaults are the island's
     lantern: { color: 0xffd2e4, day: 4, night: 6 }, // the bounce light carried on foot
     words: {
       begin: 'The car is parked just ahead', ride: 'Car', enter: 'Space to lift off', stuck: 'Land first: hold Shift to descend',
