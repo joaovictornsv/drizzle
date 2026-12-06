@@ -1,6 +1,4 @@
-// The island: the neon city the game began with. One of the maps; main.js
-// loads this file or another map's, never both, and talks to whichever it is
-// through the object makeWorld returns.
+// The island: the neon city. main.js talks to it through the object makeWorld returns.
 import { makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
 import { City } from './city.js';
 import { Car } from './car.js';
@@ -31,7 +29,6 @@ export function makeWorld({ scene, $, pick }) {
   return {
     id: 'island', name: 'The Island',
     mats, city, car, parked, map, mini,
-    sky: {}, // the sky's own defaults are the island's
     lantern: { color: 0xffd2e4, day: 4, night: 6 }, // the bounce light carried on foot
     words: {
       begin: 'The car is parked just ahead', ride: 'Car', enter: 'Space to lift off', stuck: 'Land first: hold Shift to descend',

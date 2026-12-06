@@ -6,18 +6,13 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { AudioSys } from './audio.js';
 import { Post } from './post.js';
+import { makeWorld } from './island.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
 const query = new URLSearchParams(location.search);
 const auto = query.has('auto'); // run without pointer lock (testing)
 
-// Which map: the one in the address, else the one last chosen. Only that map's
-// code and models are loaded; changing map loads the page again.
-const MAPS = { island: () => import('./island.js'), village: () => import('./village/index.js') };
-let mapId = query.get('map');
-try { mapId = mapId || localStorage.getItem('drizzle.map'); } catch { /* ignore */ }
-if (!MAPS[mapId]) mapId = 'island';
 
 // The scene is drawn into post.js's own buffer, so the canvas needs no depth or antialiasing.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
@@ -30,16 +25,16 @@ const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 1
 
 // The map itself: its ground and buildings (city), the thing you fly (car), the
 // spares left about (parked), its chart, and everything that moves in it.
-const world = (await MAPS[mapId]()).makeWorld({ scene, $, pick: (place) => pickPlace(place) });
+const world = makeWorld({ scene, $, pick: (place) => pickPlace(place) });
 const { city, car, parked, map, mini } = world;
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('drizzle.theme'); } catch { /* ignore */ }
-const sky = new Sky(scene, savedTheme, world.sky);
+const sky = new Sky(scene, savedTheme);
 const rain = new Rain(scene);
 const input = new Input(canvas);
 const player = new Player();
 world.begin(player);
-const audio = new AudioSys(world.sound);
+const audio = new AudioSys();
 
 // A little bounce light so nearby walls read while on foot.
 const lantern = new THREE.PointLight(world.lantern.color, 0, 24, 1.0);
@@ -185,43 +180,28 @@ $('theme').addEventListener('click', (e) => { if (e.target.dataset.v) setTheme(e
 setTheme(sky.theme, false);
 
 // --- sound panel (on the title / pause screen) -----------------------------
-// Music and rain, and the map's own bed of sound if it has one (its controls are hidden otherwise).
-const BEDS = [['music', 'music', 'Music'], ['rain', 'rain', 'Rain']]; // [setting, the id its controls end in, name]
-if (audio.bed) {
-  BEDS.push([audio.bed.kind, 'bed', audio.bed.name]);
-  for (const el of document.querySelectorAll('.bed')) el.hidden = false;
-  $('lbl-bed').textContent = `${audio.bed.name} sound`;
-  $('k-bed').textContent = `${audio.bed.name} sound: quieter / louder`;
-}
+// Music and rain.
+const BEDS = [['music', 'Music'], ['rain', 'Rain']]; // [setting, which is also the id its controls end in, name]
 function syncSound() {
-  for (const [kind, id] of BEDS) {
-    $(`vol-${id}`).value = Math.round(audio.vol[kind] * 100);
-    $(`pct-${id}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
-    $(`tog-${id}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
-    $(`tog-${id}`).setAttribute('aria-pressed', String(!audio.on[kind]));
+  for (const [kind] of BEDS) {
+    $(`vol-${kind}`).value = Math.round(audio.vol[kind] * 100);
+    $(`pct-${kind}`).textContent = audio.on[kind] ? `${Math.round(audio.vol[kind] * 100)}%` : 'off';
+    $(`tog-${kind}`).textContent = audio.on[kind] ? 'mute' : 'unmute';
+    $(`tog-${kind}`).setAttribute('aria-pressed', String(!audio.on[kind]));
   }
 }
 // Clicks in the panel adjust sound; they must not start or resume the game.
 $('sound').addEventListener('click', (e) => e.stopPropagation());
-for (const [kind, id] of BEDS) {
-  $(`vol-${id}`).addEventListener('input', (e) => {
+for (const [kind] of BEDS) {
+  $(`vol-${kind}`).addEventListener('input', (e) => {
     audio.start(); // so changes can be heard while paused
     audio.setVolume(kind, e.target.value / 100);
     syncSound();
   });
-  $(`tog-${id}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
+  $(`tog-${kind}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
 }
 syncSound();
 
-// --- which map ---------------------------------------------------------------
-// Choosing the other map loads the page again with it: only one is ever in memory.
-for (const b of $('opt-map').children) b.setAttribute('aria-pressed', String(b.dataset.v === mapId));
-$('opt-map').addEventListener('click', (e) => {
-  const id = e.target.dataset.v;
-  if (!id || id === mapId) return;
-  try { localStorage.setItem('drizzle.map', id); } catch { /* ignore */ }
-  if (query.has('map')) { query.set('map', id); location.search = query.toString(); } else location.reload();
-});
 // The words on the title screen and beside the map that are not the same on every map.
 for (const [id, text] of Object.entries(world.words.page || {})) $(id).textContent = text;
 
@@ -310,7 +290,7 @@ const tour = world.tour(player, input, {
   say: (text) => toast(text, 4),
   hop: (x, z, y = 0) => cut(() => { player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.onGround = true; }),
 });
-const ROUTE_KEY = mapId === 'island' ? 'drizzle.route' : `drizzle.route.${mapId}`;
+const ROUTE_KEY = 'drizzle.route';
 const stopName = world.stopName, MAX_STOPS = world.maxStops;
 const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 {
@@ -453,7 +433,7 @@ function frame(now) {
     if (input.hit('Digit0')) toast(audio.toggleMute() ? 'Sound off' : 'Sound on', 2);
     if (input.hit('KeyN')) { toast(audio.toggle('music') ? 'Music on' : 'Music off', 2); syncSound(); }
     if (input.hit('KeyR')) toast(setRain(!rain.enabled) ? 'Rain on' : 'Rain off', 2);
-    BEDS.forEach(([kind, , name], i) => {
+    BEDS.forEach(([kind, name], i) => {
       const step = input.hit(`Digit${2 * i + 1}`) ? -0.1 : input.hit(`Digit${2 * i + 2}`) ? 0.1 : 0;
       if (!step) return;
       audio.setVolume(kind, Math.round((audio.vol[kind] + step) * 10) / 10);
@@ -530,7 +510,6 @@ function frame(now) {
   // Puddles and the wet sheen follow the rain, and dry out a few seconds after it stops.
   wet += (rain.fade - wet) * Math.min(1, dt * 0.5);
   U.uWet.value = wet;
-  sky.wet = wet;
   live.inCar = mode === 'drive'; live.hour = sky.hour;
   audio.update(live, rain.amount);
 

@@ -122,7 +122,7 @@ export class SolidBuilder {
 }
 
 // Unlit emissive geometry: sign quads (atlas UVs) and plain glowing boxes.
-// aFx: 0 steady, (0,1) neon flicker, >= 2 slow blink, -1 painted (follows the daylight, does not glow).
+// aFx: 0 steady, (0,1) neon flicker, >= 2 slow blink.
 export class GlowBuilder {
   constructor(whiteUv) {
     this.p = floats(); this.c = floats(); this.u = floats(); this.f = floats(); this.v = 0;

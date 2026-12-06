@@ -10,18 +10,7 @@ export const U = {
   uSkyRefl: { value: new THREE.Color(0x1c1238) },
   uWet: { value: 1 },
   uGlowGain: { value: 1 },
-  uSpill: { value: 1 }, // neon light spilling onto the lowest storeys; 0 where there is no neon
-  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-  uGlint: { value: new THREE.Color(0, 0, 0) }, // the sun glittering on the water; black for none
-  uPaint: { value: 1 }, // brightness of painted signs, which follow the daylight instead of glowing
-  // Lanes painted on open ground, for a map that has them: a chart of where they run (see
-  // village/build.js), the part of the world it covers (x, z, 1 / width, 1 / depth; all 0 for
-  // no chart), and what each kind of lane is paved with.
-  uLanes: { value: new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1) },
-  uLaneBox: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uPave: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
 };
-U.uLanes.value.needsUpdate = true;
 
 // Window light, for each tint a facade can ask for: [most windows, the odd one out].
 const WINDOW = [
@@ -75,13 +64,7 @@ uniform float uTime;
 uniform float uNight;
 uniform float uLit;
 uniform float uWet;
-uniform float uSpill;
 uniform vec3 uSkyRefl;
-uniform vec3 uSunDir;
-uniform vec3 uGlint;
-uniform sampler2D uLanes;
-uniform vec4 uLaneBox;
-uniform vec3 uPave[4];
 varying vec2 vUvF;
 flat varying vec3 vData;
 flat varying vec3 vWin[2];
@@ -109,26 +92,13 @@ const SOLID_MAIN_F = /* glsl */ `
   float fwW = fwidth(vWPos.x) + fwidth(vWPos.z);
   vec3 toCam = normalize(cameraPosition - vWPos);
 
-  if (sType > 11.5 && sType < 12.5 && uLaneBox.z > 0.0) {
-    // Open ground with lanes across it. The chart gives the distance to the nearest lane's
-    // edge (red; half is the edge itself, 8 m from end to end) and which kind it is.
-    vec4 lm = textureLod(uLanes, (vWPos.xz - uLaneBox.xy) * uLaneBox.zw, 0.0);
-    float on = clamp(0.5 - (lm.r - 0.5) * 8.0 / max(fwW, 0.04), 0.0, 1.0);
-    if (on > 0.0) {
-      vec3 pave = lm.g > 0.5 ? uPave[1] : lm.b > 0.5 ? uPave[2] : lm.a > 0.5 ? uPave[3] : uPave[0];
-      diffuseColor.rgb = mix(diffuseColor.rgb, pave, on);
-      if (on > 0.5) sType = lm.g > 0.5 ? 13.0 : lm.b > 0.5 ? 15.0 : lm.a > 0.5 ? 14.0 : 11.0;
-    }
-  }
-
-  if (sType > 0.5 && sType < 5.5) {
+  if (sType > 0.5 && sType < 4.5) {
     // Procedural windows: one cell per window, lit or dark by hash.
     vec2 id = floor(vUvF);
     vec2 f = fract(vUvF);
     vec2 lo = vec2(0.22, 0.25);
     vec2 hi = vec2(0.78, 0.8);
-    if (sType > 4.5) { lo = vec2(0.31, 0.27); hi = vec2(0.69, 0.75); }
-    else if (sType > 3.5) { lo = vec2(0.28, 0.3); hi = vec2(0.72, 0.72); }
+    if (sType > 3.5) { lo = vec2(0.28, 0.3); hi = vec2(0.72, 0.72); }
     else if (sType > 2.5) { lo = vec2(0.3, 0.0); hi = vec2(0.7, 1.0); id.y = floor(id.y / 3.0); }
     else if (sType > 1.5) { lo = vec2(0.0, 0.32); hi = vec2(1.0, 0.78); }
     vec2 aa = clamp(fwUv, 0.001, 0.5);
@@ -136,16 +106,6 @@ const SOLID_MAIN_F = /* glsl */ `
                * smoothstep(lo.y - aa.y, lo.y + aa.y, f.y) * (1.0 - smoothstep(hi.y - aa.y, hi.y + aa.y, f.y));
     // Far away the cells are smaller than a pixel: fade to their average.
     float detail = 1.0 - smoothstep(0.35, 0.9, max(fwUv.x, fwUv.y));
-    if (sType > 4.5) {
-      // Cottage window: a painted frame round the glass and a cross of glazing bars.
-      vec2 b0 = lo - vec2(0.05, 0.035), b1 = hi + vec2(0.05, 0.035);
-      float outer = smoothstep(b0.x - aa.x, b0.x + aa.x, f.x) * (1.0 - smoothstep(b1.x - aa.x, b1.x + aa.x, f.x))
-                  * smoothstep(b0.y - aa.y, b0.y + aa.y, f.y) * (1.0 - smoothstep(b1.y - aa.y, b1.y + aa.y, f.y));
-      float bar = max(1.0 - smoothstep(0.014, 0.014 + aa.x, abs(f.x - 0.5)), 1.0 - smoothstep(0.012, 0.012 + aa.y, abs(f.y - 0.53)));
-      float glass = mask * (1.0 - bar);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.53), (outer - glass) * detail);
-      mask = glass;
-    }
     float r1 = h21(id + sSeed * 91.7);
     float r2 = h21(id * 1.31 + sSeed * 37.1 + 5.0);
     float floorBias = 0.3 + 1.4 * h21(vec2(id.y, sSeed * 57.0));
@@ -153,7 +113,7 @@ const SOLID_MAIN_F = /* glsl */ `
     float lit = step(1.0 - p, r1);
     vec3 wc = mix(vWin[0], vWin[1], step(0.72, r2));
     float inten = 0.45 + 0.9 * r2;
-    float tv = step(0.97, r1) * step(sType, 4.5); // a television flickering in a flat; not in a cottage
+    float tv = step(0.97, r1); // a television flickering in a flat
     inten *= mix(1.0, 0.65 + 0.35 * sin(uTime * (6.0 + r2 * 9.0) + r2 * 40.0), tv);
     float area = (hi.x - lo.x) * (hi.y - lo.y);
     vec3 em = wc * inten * lit * mask;
@@ -161,13 +121,6 @@ const SOLID_MAIN_F = /* glsl */ `
     totalEmissiveRadiance += mix(emAvg, em, detail) * 1.15;
     totalEmissiveRadiance += uSkyRefl * 0.22 * mask * detail * (1.0 - lit);
     diffuseColor.rgb *= mix(1.0, 0.3, mask * detail);
-  } else if (sType > 5.5 && sType < 6.5) {
-    // Courses: roof tiles, planks, boards. Rows run along u; the joints are staggered row by row.
-    float row = floor(vUvF.y);
-    float r = h21(vec2(row, sSeed * 31.0 + 3.0));
-    float detail = 1.0 - smoothstep(0.35, 0.9, max(fwUv.x, fwUv.y));
-    float seam = max(step(0.88, fract(vUvF.y)), 0.6 * step(0.93, fract(vUvF.x + r * 5.0)));
-    diffuseColor.rgb *= mix(1.0, (0.84 + 0.3 * r) * (1.0 - 0.3 * seam), detail);
   } else if (sType > 7.5 && sType < 8.5) {
     // Asphalt: puddles, a wet sheen at grazing angles, painted lane marks.
     vec2 c = mod(vWPos.xz + ${(CELL / 2).toFixed(1)}, ${CELL.toFixed(1)}) - ${(CELL / 2).toFixed(1)};
@@ -202,42 +155,6 @@ const SOLID_MAIN_F = /* glsl */ `
     float near = 1.0 - smoothstep(0.3, 1.2, fwW);
     totalEmissiveRadiance += uSkyRefl * (0.08 + fres * (0.3 + 0.9 * smoothstep(0.45, 0.75, rip) * near));
     diffuseColor.rgb *= 0.7 + 0.6 * rip;
-    // A low sun lays a path of glitter across the ripples.
-    vec3 wn = normalize(vec3((n2 - 0.5) * 0.7 * near, 1.0, (n1 - 0.5) * 0.7 * near));
-    float sg = pow(max(dot(reflect(-toCam, wn), uSunDir), 0.0), mix(60.0, 220.0, near));
-    totalEmissiveRadiance += uGlint * sg * (0.35 + 0.65 * smoothstep(0.4, 0.7, rip));
-  } else if (sType > 10.5 && sType < 11.5) {
-    // Cobbles: small stones in staggered rows, each its own shade, darker in the joints.
-    vec2 q = vWPos.xz / 0.5;
-    q.x += 0.5 * mod(floor(q.y), 2.0);
-    vec2 f = fract(q);
-    float near = 1.0 - smoothstep(0.1, 0.45, fwW);
-    float joint = smoothstep(0.0, 0.16, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-    diffuseColor.rgb *= mix(0.9, (0.74 + 0.4 * h21(floor(q))) * (0.5 + 0.5 * joint), near);
-    float fres = pow(1.0 - clamp(toCam.y, 0.0, 1.0), 4.0);
-    totalEmissiveRadiance += uSkyRefl * fres * 0.16 * uWet;
-  } else if (sType > 11.5 && sType < 12.5) {
-    // Open ground: grass, sand, rock and earth, mottled so wide slopes are not flat colour.
-    float n = vnoise(vWPos.xz * 0.21) * 0.6 + vnoise(vWPos.xz * 1.3) * 0.4;
-    diffuseColor.rgb *= 0.8 + 0.4 * n;
-  } else if (sType > 12.5 && sType < 13.5) {
-    // Steps, drawn on a slope: every fifth of a metre of height is one step, its riser in shadow
-    // and its tread worn pale. Level ground of this kind is a landing, and plain.
-    float sy = vWPos.y / 0.2;
-    float fy = fwidth(sy);
-    float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-    float steep = 1.0 - smoothstep(0.985, 0.998, up);
-    float riser = 1.0 - smoothstep(0.3, 0.3 + clamp(fy, 0.03, 0.5), fract(sy));
-    float near = 1.0 - smoothstep(0.45, 1.1, fy);
-    diffuseColor.rgb *= mix(0.9, mix(1.08, 0.5, riser), steep * near);
-    diffuseColor.rgb *= 0.9 + 0.2 * h21(floor(vec2(sy, dot(vWPos.xz, vec2(0.71, 0.71)) / 0.8)));
-    float fres = pow(1.0 - clamp(toCam.y, 0.0, 1.0), 4.0);
-    totalEmissiveRadiance += uSkyRefl * fres * 0.12 * uWet;
-  } else if (sType > 13.5 && sType < 14.5) {
-    // A boardwalk: planks laid across it, each its own shade.
-    float px = vWPos.x / 0.26;
-    float near = 1.0 - smoothstep(0.35, 0.9, fwidth(px));
-    diffuseColor.rgb *= mix(1.0, (0.82 + 0.34 * h21(vec2(floor(px), 7.0))) * (1.0 - 0.4 * step(0.9, fract(px))), near);
   }
 
   // Neon spill: the first storeys are bathed in coloured street light.
@@ -246,7 +163,7 @@ const SOLID_MAIN_F = /* glsl */ `
   float gm2 = 0.5 + 0.5 * sin(vWPos.x * 0.013 - vWPos.z * 0.023 + 2.0);
   vec3 gcol = mix(vSpill[0], vSpill[1], gm);
   gcol = mix(gcol, vSpill[2], gm2 * 0.5);
-  totalEmissiveRadiance += diffuseColor.rgb * gcol * gy * (0.4 + 2.6 * uNight) * uSpill;
+  totalEmissiveRadiance += diffuseColor.rgb * gcol * gy * (0.4 + 2.6 * uNight);
 }
 `;
 
@@ -275,9 +192,7 @@ export function makeGlowMaterial(atlas) {
         varying float vFx;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float fxv = 1.0;
-        if (aFx < -0.5) {
-          fxv = -1.0; // painted, not lit: see the fragment shader
-        } else if (aFx > 1.5) {
+        if (aFx > 1.5) {
           fxv = 0.12 + 0.88 * step(0.55, fract(uTime * 0.55 + aFx));
         } else if (aFx > 0.0) {
           float ft = uTime * 13.0 + aFx * 100.0;
@@ -288,10 +203,9 @@ export function makeGlowMaterial(atlas) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uGlowGain;
-        uniform float uPaint;
         varying float vFx;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= vFx < 0.0 ? uPaint : vFx * uGlowGain;`)
+        diffuseColor.rgb *= vFx * uGlowGain;`)
       // Lights cut through the haze further than walls do.
       .replace('#include <fog_fragment>', `
         #ifdef USE_FOG
@@ -368,8 +282,7 @@ const uvOf = ([x, y], w, h) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / 
 // Where each word sits, by word. The layout is fixed, so this is known before it is drawn.
 export const SIGN_H = Object.fromEntries(H_WORDS.map((w, i) => [w, uvOf(hAt(i), 128, 64)]));
 export const SIGN_V = Object.fromEntries(V_WORDS.map((w, i) => [w, uvOf(vAt(i), 32, 128)]));
-// The middle of the white block. The village's atlas (village/signs.js) is half the size
-// and has its white block at the same place in uv, so this works for both.
+// The middle of the white block.
 export const WHITE_UV = [(960 + 32) / AW, 1 - (256 + 128) / AH];
 
 export function makeSignAtlas() {

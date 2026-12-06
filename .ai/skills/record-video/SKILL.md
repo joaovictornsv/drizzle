@@ -20,20 +20,19 @@ gets in and nothing is heard on the speakers. Everything it starts is removed wh
 
 ```sh
 node tools/record.mjs --help
-node tools/record.mjs --map=village --list         # stops (landmarks, districts) and themes of a map
-node tools/record.mjs --map=island --stops=hotel,tower,downtown --theme=sunset --test=10
-node tools/record.mjs --map=island --stops=hotel,tower,downtown --theme=sunset --duration=10:00 --loop
+node tools/record.mjs --list         # stops (landmarks, districts) and themes
+node tools/record.mjs --stops=hotel,tower,downtown --theme=sunset --test=10
+node tools/record.mjs --stops=hotel,tower,downtown --theme=sunset --duration=10:00 --loop
 ```
 
 ## 1. Ask
 
-Ask with one AskUserQuestion. Run `--list` for the map first, so you offer real stops and themes:
+Ask with one AskUserQuestion. Run `--list` first, so you offer real stops and themes:
 
-- **Map**: island or village.
 - **Route**: 1 to 8 stops, in order, as landmark ids or district names. Suggest a route
   that fits the mood. Long straight streets suit a walk, and the coast and the bay suit
   a flight. Ask about **walk or fly** only if the user mentions it. The default is walk.
-- **Theme**: the map's themes from `--list`. On the island, `cycle` changes from day
+- **Theme**: the themes from `--list`. `cycle` changes from day
   to night during the video. Mention that.
 - **Duration** (optional): without it, the video ends a few seconds after the last stop.
 
@@ -45,17 +44,16 @@ Defaults, which change only when the user asks for something else:
 | Rain | off | `--rain` |
 | Pace (walk and flight) | slow | `--pace=normal\|fast` |
 | Mode | walk | `--mode=fly` |
-| Music / ambient | 40% / 5% | `--music=` `--ambient=` (ambient is rain on the island, the harbour in the village) |
+| Music / ambient | 40% / 5% | `--music=` `--ambient=` (ambient is the rain sound) |
 | Video | 1920x1080, 60 fps, H.264 + AAC | `--fps=` |
-| File | `~/Videos/drizzle-<map>-<mode>-<theme>-<date>.mp4` | `--out=` |
+| File | `~/Videos/drizzle-<mode>-<theme>-<date>.mp4` | `--out=` |
 
 With a duration and 3 or more stops, add `--loop`, so the route keeps going instead of
-the walker standing still or the plane circling. With fewer than 3 stops, warn the
+the walker or the car standing still. With fewer than 3 stops, warn the
 user that the video may end on a still scene.
 
-A route takes longer than it looks on the map. A slow walk covers roughly one island
-block (80 m) every 40 to 60 s, counting waits at crossings. A fast flight over the
-whole village took under a minute.
+A route takes longer than it looks on the map. A slow walk covers roughly one
+block (80 m) every 40 to 60 s, counting waits at crossings.
 
 ## 2. Test take
 
