@@ -328,11 +328,15 @@ export const LANDMARKS = [
   { id: 'square', name: 'Town Square', x: SQUARE.x, z: SQUARE.z, r: 16 },
 ];
 
-// Which district a point is in.
+// Which district a point is in. The Old Town is a rounded dome over its rows of
+// houses and the chapel, between where the shore turns to cliffs and to beach
+// (kinds), so on the map it has soft edges like the land around it. It stops
+// short of the sand, so the beach walk goes from the harbour to the beach.
 export function districtAt(x, z) {
   const d = inland(x, z);
   if (d < -1) return x > -190 && x < 150 && z < 104 ? 'harbour' : 'bay';
-  if (x < -205) return d < 150 ? 'cliffs' : 'hills';
-  if (x > 180) return d < 110 ? 'beach' : 'hills';
-  return d < 30 ? 'harbour' : d < 262 ? 'town' : 'hills';
+  const sand = d < 50 && kinds(x)[1] > 0.5; // the beach walk by the shore
+  if (!sand && Math.abs((x - 4) / 228) ** 3 + (Math.max(0, d - 30) / 232) ** 3 < 1) return d < 30 ? 'harbour' : 'town';
+  if (x < 0) return d < 150 ? 'cliffs' : 'hills';
+  return d < 110 ? 'beach' : 'hills';
 }
