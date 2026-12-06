@@ -275,17 +275,6 @@ const PAGE_LIB = `window.__perf = {
     g.city.update(x, z, 9999);
   },
 
-  // These need the game's own stand() (newer commits only).
-  // On foot at a point. With no point: where the game begins.
-  at(x, z, yaw = 0, pitch = 0) {
-    const g = window.__g;
-    g.view();
-    if (g.mode === 'drive') { g.car.pos.copy(this.home.pos); g.car.yaw = this.home.yaw; g.car.vel.set(0, 0, 0); }
-    g.input.keys.clear();
-    if (x === undefined) { g.stand(0, 0, 0); g.world.begin(g.player); } else g.stand(x, 0, z, yaw, pitch);
-    g.city.update(g.player.pos.x, g.player.pos.z, 9999);
-  },
-
   // Draw the city with a plain material in place of the facade shader (or put it back).
   plainCity(material) {
     const g = window.__g, solid = g.city.mats.solid;
@@ -295,8 +284,7 @@ const PAGE_LIB = `window.__perf = {
       o.material = material || solid;
     });
   },
-};
-window.__perf.home = { pos: window.__g.car.pos.clone(), yaw: window.__g.car.yaw };`;
+};`;
 
 // Where to stand. Each is JavaScript run in the page.
 const VIEWS = {
