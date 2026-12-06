@@ -4,7 +4,7 @@ Drizzle: a calm walking game in the browser, built with three.js and Vite. Every
 
 - **Base branch:** `main`
 - **Checks before a PR:** `npm run build`, plus `/perf-check` (`npm run perf`) for any change that can touch what is drawn or built each frame. Neither is needed for a docs-only change.
-- **Run the app:** `npm run dev` → http://localhost:5173 (the game; `?map=village` for the village).
+- **Run the app:** `npm run dev` → http://localhost:5173.
 - **Test login:** none.
 - **Release:** none. `main` is deployed by its Docker image (`Dockerfile`, `nginx.conf`); there are no tags or releases.
 - **Models and Effort:**
@@ -15,7 +15,7 @@ Drizzle: a calm walking game in the browser, built with three.js and Vite. Every
 
 ## Testing a change
 
-There is no test suite: the `(TEST)` item in `implement-issue` is skipped with that reason. The `(QA)` item is a look at the change in the running game: open it in the browser the agent has (in T3 Code, the `preview_*` tools), walk or click the map to the place, take screenshots, and read the console for errors. Add `auto` to the URL (`/?auto`, `/?map=village&auto`): without it the game waits behind its start screen and nothing moves. In the page, `window.__g` is the game: `g.stand(x, y, z, yaw, pitch)` puts you somewhere, and `g.input.keys.add('KeyW')` walks. For fixed views to compare, `node tools/perf.mjs shots --at='__perf.at(x, z, yaw, pitch)'` is quicker. Sound, and how the controls feel, need the user: list them in the PR's Test plan.
+There is no test suite: the `(TEST)` item in `implement-issue` is skipped with that reason. The `(QA)` item is a look at the change in the running game: open it in the browser the agent has (in T3 Code, the `preview_*` tools), walk or click the map to the place, take screenshots, and read the console for errors. Add `auto` to the URL (`/?auto`): without it the game waits behind its start screen and nothing moves. In the page, `window.__g` is the game: `g.stand(x, y, z, yaw, pitch)` puts you somewhere, and `g.input.keys.add('KeyW')` walks. For fixed views to compare, `node tools/perf.mjs shots --at='__perf.at(x, z, yaw, pitch)'` is quicker. Sound, and how the controls feel, need the user: list them in the PR's Test plan.
 
 `qa`, `release` and `publish-safety-check` come with the shared install and are not used here (`publish-safety-check` is installed per user).
 
@@ -34,4 +34,4 @@ Not in `INDEX.md`, which the shared install overwrites:
 - **Plan in issues before code.** The user plans work in issues and decides separately when to build it. Asked to create or update an issue, do only that, then ask before writing code.
 - **Keep places simple.** No overdetailed places: a few big shapes and some light over many small props. For "fill it in" work, offer a short list of options, let the user pick, and say in the issue what is left out.
 - **New maps must look different.** A map that reuses the island's buildings, signs, palette and streets reads as the island again (the Stack map was discarded for this). For a new map or a large visual feature, get a rough version on screen and show screenshots before building the systems around it. If it does not look clearly unlike what the game has, stop and ask.
-- **Weather is per map.** Rain only on the island, the fishing village and the glasshouse. No flying vehicles on new maps; rides on rails or cables are fine.
+- **Weather is per map.** Rain only on the island. No flying vehicles on new maps; rides on rails or cables are fine.

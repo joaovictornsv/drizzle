@@ -1,6 +1,4 @@
-// The island: the neon city the game began with. One of the maps; main.js
-// loads this file or another map's, never both, and talks to whichever it is
-// through the object makeWorld returns.
+// The island: the neon city. main.js talks to it through the object makeWorld returns.
 import { makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
 import { City } from './city.js';
 import { Car } from './car.js';
