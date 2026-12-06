@@ -3,10 +3,9 @@ FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY index.html vite.config.js ./
+COPY index.html ./
 COPY src ./src
 COPY public ./public
-COPY videos ./videos
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine

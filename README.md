@@ -22,9 +22,6 @@ npm run dev
 Open the address Vite prints, click, and wander. `npm run build` writes a static
 site to `dist/`.
 
-`/videos/` is a second page: free background videos recorded in the game, listed in
-`videos/videos.json` (added with the `record-video` skill). It doesn't load the game's code.
-
 ## The island
 
 The city is one fixed island, 24 x 24 blocks, the same every time. Press `M` for the map.
