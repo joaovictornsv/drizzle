@@ -24,7 +24,7 @@ const WINDOW = [
 ];
 // Street light washing over the lowest storeys, for each zone a builder can be set to:
 // two colours that drift into each other along the street, and a third that comes and goes.
-// A paler, dimmer wash is a quieter street. Zone 0 is the island as a whole; the rest are
+// A paler, dimmer wash is a quieter street. Zone 0 is the city as a whole; the rest are
 // its districts, in the order of PALETTE in city.js.
 const SPILL = [
   [[1.0, 0.12, 0.5], [0.08, 0.7, 1.0], [1.0, 0.5, 0.12]], // 0 everywhere else: pink, cyan, orange

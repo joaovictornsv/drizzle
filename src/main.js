@@ -6,7 +6,7 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { AudioSys } from './audio.js';
 import { Post } from './post.js';
-import { makeWorld } from './island.js';
+import { makeWorld } from './cybercity.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
@@ -85,7 +85,7 @@ function trackPlace(dt) {
 }
 
 // The car a walker could get into from here: their own, or a spare at the kerb.
-const REACH = world.reach || 5; // metres
+const REACH = 5; // metres
 function carInReach() {
   const d = player.pos.distanceTo(car.pos);
   return parked.nearest(player.pos, Math.min(d, REACH)) || (d < REACH ? car : null);
@@ -202,9 +202,6 @@ for (const [kind] of BEDS) {
 }
 syncSound();
 
-// The words on the title screen and beside the map that are not the same on every map.
-for (const [id, text] of Object.entries(world.words.page || {})) $(id).textContent = text;
-
 // --- start / pause ---------------------------------------------------------
 // Paused is its own state rather than "pointer not captured": browsers refuse
 // to re-capture the mouse right after Esc, so resuming with Esc has to work
@@ -273,7 +270,7 @@ function cut(move) {
 // A place is whatever the map's chart hands over: main.js only passes it on.
 function travelTo(place, then) {
   if (travelling || (paused && !auto)) return;
-  if (!world.reachable(place, mode)) { if (world.words.nowhere) toast(world.words.nowhere); return; }
+  if (!world.reachable(place, mode)) return;
   tour.stop();
   closeMap();
   cut(() => {

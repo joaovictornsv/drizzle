@@ -61,15 +61,15 @@ function mixLook(out, a, b, t) {
   return out;
 }
 
-// The island's sky:
+// Cybercity's sky:
 //   themes, keys: as THEMES and KEYS above; theme: the one to fall back on
 //   sunZ: how far south the sun stands; minEl: how low it may sink (0..1)
 //   gain(night): brightness of lamps and signs
-const ISLAND = { themes: THEMES, keys: KEYS, theme: 'cycle', sunZ: 40, minEl: 0.25, gain: (night) => 0.75 + 0.25 * night };
+const CITY = { themes: THEMES, keys: KEYS, theme: 'cycle', sunZ: 40, minEl: 0.25, gain: (night) => 0.75 + 0.25 * night };
 
 export class Sky {
   constructor(scene, theme) {
-    Object.assign(this, ISLAND);
+    Object.assign(this, CITY);
     this.fallback = this.theme;
     this.theme = this.themes[theme] ? theme : this.fallback;
     this.hour = this.themes[this.theme].hour ?? 19.3;

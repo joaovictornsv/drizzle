@@ -129,7 +129,7 @@ export function streets(px, pz, cx, cz) {
 }
 
 // --- a route ----------------------------------------------------------------
-// A list of stops (blocks of the island) and the driving that takes you through
+// A list of stops (blocks of the city) and the driving that takes you through
 // them: on foot along the pavements, or in the car in straight lines over the roofs.
 // It steers by setting player.auto or car.guide each frame; nothing else changes
 // about how either of them moves.
