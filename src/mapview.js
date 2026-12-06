@@ -88,11 +88,11 @@ function route(g, at, u, r) {
   g.restore();
 }
 
-// The island map: a fixed drawing of the blocks, with "you are here" on top.
+// The city map: a fixed drawing of the blocks, with "you are here" on top.
 // Blocks, landmarks and district names can be clicked: to travel there, or,
 // while a route is being planned, to add them to it as stops.
 export class MapView {
-  // root: the panel to show and hide; canvas: where the island is drawn;
+  // root: the panel to show and hide; canvas: where the city is drawn;
   // legend: an element that gets the lists of landmarks and districts;
   // tip: a line of text describing what is under the pointer;
   // onPick(cx, cz): called when a land block is chosen.

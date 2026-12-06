@@ -1,8 +1,8 @@
 # Drizzle
 
-A quiet cyberpunk island city in the rain. Walk the streets in first person, or take
-the hover car up between the towers and out over the bay. There is nothing to win; it
-is a place to look at.
+Cybercity: a quiet cyberpunk city on an island, in the rain. Walk the streets in first
+person, or take the hover car up between the towers and out over the bay. There is
+nothing to win; it is a place to look at.
 
 "Drizzle" is a working title: change it in `index.html`.
 
@@ -16,7 +16,7 @@ npm run dev
 Open the address Vite prints, click, and wander. `npm run build` writes a static
 site to `dist/`.
 
-## The island
+## Cybercity
 
 The city is one fixed island, 24 x 24 blocks, the same every time. Press `M` for the map.
 Click any block on it, or a landmark or district in its list, to travel straight there
@@ -99,7 +99,7 @@ nights and misty days), Cyberpunk, Mist, Dark, Sunny and Sunset. In every theme 
 first, time stands still. Rain is separate: any theme can be wet or dry, and the puddles dry up a few seconds after the rain stops.
 
 Any time: `V` switches speed (slow / normal / fast) for whichever you are doing, walking
-or flying; `M` map of the island, hold `T` to let time pass (day & night theme only), `H` hide the display, `Esc` pause and `Esc` again (or a click) to continue.
+or flying; `M` map of Cybercity, hold `T` to let time pass (day & night theme only), `H` hide the display, `Esc` pause and `Esc` again (or a click) to continue.
 
 Rain: `R` switches the rainfall on or off (the streaks and their sound).
 
@@ -137,14 +137,14 @@ numbers; Claude Code picks it up as the `perf-check` skill.
 
 Everything is generated in code: there are no models, textures or audio files.
 
-`src/main.js` talks to the city through the object `makeWorld` in `src/island.js` returns:
+`src/main.js` talks to the city through the object `makeWorld` in `src/cybercity.js` returns:
 the ground and buildings, the vehicle, the chart, the route finder, its sky, words and
 sound.
 
 | File | What it does |
 | --- | --- |
-| `src/island.js` | The island as a map: puts the files below together for `main.js` |
-| `src/map.js` | The island: one letter per block, district names, landmark positions |
+| `src/cybercity.js` | Cybercity as a map: puts the files below together for `main.js` |
+| `src/map.js` | The island Cybercity stands on: one letter per block, district names, landmark positions |
 | `src/city.js` | Builds each block in the style of its district, streams blocks in around you, answers collision queries |
 | `src/landmarks.js`, `src/boats.js` | The moving parts: lighthouse beam, ferris wheel, boats circling the island |
 | `src/mapview.js` | The map screen (click to travel, or to plan a route) and the minimap |

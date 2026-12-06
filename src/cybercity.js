@@ -1,4 +1,4 @@
-// The island: the neon city. main.js talks to it through the object makeWorld returns.
+// Cybercity: the neon city on its island. main.js talks to it through the object makeWorld returns.
 import { makeSolidMaterial, makeGlowMaterial, makeDecalMaterial, makeSignAtlas } from './materials.js';
 import { City } from './city.js';
 import { Car } from './car.js';
@@ -27,12 +27,11 @@ export function makeWorld({ scene, $, pick }) {
   const parked = new Parked(scene, mats);
 
   return {
-    id: 'island', name: 'The Island',
     mats, city, car, parked, map, mini,
     lantern: { color: 0xffd2e4, day: 4, night: 6 }, // the bounce light carried on foot
     words: {
       begin: 'The car is parked just ahead', ride: 'Car', enter: 'Space to lift off', stuck: 'Land first: hold Shift to descend',
-      far: 'Only open water out here. The island is behind you', get: 'get in', leave: 'step out',
+      far: 'Only open water out here. Cybercity is behind you', get: 'get in', leave: 'step out',
     },
     maxStops: MAX_STOPS,
     stopName,

@@ -6,7 +6,7 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { AudioSys } from './audio.js';
 import { Post } from './post.js';
-import { makeWorld } from './island.js';
+import { makeWorld } from './cybercity.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
@@ -201,7 +201,6 @@ for (const [kind] of BEDS) {
   $(`tog-${kind}`).addEventListener('click', () => { audio.start(); audio.toggle(kind); syncSound(); });
 }
 syncSound();
-
 
 // --- start / pause ---------------------------------------------------------
 // Paused is its own state rather than "pointer not captured": browsers refuse
