@@ -2,8 +2,7 @@
 // with sparse bell notes. No audio files, and no sound effects by design.
 //
 // A map may bring its own score (chords, the notes the bells pick from, how the
-// pad sounds) and one more bed of its own, such as the village's harbour: see
-// the `score` given to AudioSys.
+// pad sounds): see the `score` given to AudioSys.
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 const CHORDS = [
@@ -20,17 +19,14 @@ const SCALE = [62, 65, 67, 69, 72, 74, 77, 79, 81];
 const CHORD_LEN = 11;
 
 export class AudioSys {
-  // score: { chords, scale, chordLen, wave, pad } for the music, each optional, and
-  // bed: { kind, name, vol, start(sys, bus), update(sys, s, t) } for a bed of the map's own.
+  // score: { chords, scale, chordLen, wave, pad } for the music, each optional.
   constructor(score = {}) {
     this.ctx = null;
     this.muted = false;
     this.score = { chords: CHORDS, scale: SCALE, chordLen: CHORD_LEN, wave: 'sawtooth', pad: 0.03, ...score };
-    this.bed = score.bed || null;
-    // Listener settings: volume 0..1 and on/off for each bed.
+    // Listener settings: volume 0..1 and on/off for music and rain.
     this.vol = { music: 0.4, rain: 0.05 };
     this.on = { music: true, rain: true };
-    if (this.bed) { this.vol[this.bed.kind] = this.bed.vol; this.on[this.bed.kind] = true; }
     this.kinds = Object.keys(this.vol);
     try {
       const saved = JSON.parse(localStorage.getItem('drizzle.sound') || 'null');
@@ -43,7 +39,7 @@ export class AudioSys {
   level(kind) {
     if (!this.on[kind]) return 0;
     const v = this.vol[kind];
-    return (kind === 'music' ? 1.4 : kind === 'rain' ? 2.0 : 1.6) * v * v;
+    return (kind === 'music' ? 1.4 : 2.0) * v * v;
   }
 
   apply(ramp = 0.15) {
@@ -52,7 +48,6 @@ export class AudioSys {
     const t = this.ctx.currentTime;
     this.musicG.gain.setTargetAtTime(this.level('music'), t, ramp);
     this.rainBus.gain.setTargetAtTime(this.level('rain'), t, ramp);
-    if (this.bed) this.bedBus.gain.setTargetAtTime(this.level(this.bed.kind), t, ramp);
   }
 
   setVolume(kind, v) {
@@ -112,13 +107,6 @@ export class AudioSys {
     this.chordIdx = 0;
     this.nextChord = now + 0.6;
     this.nextNote = now + 5;
-
-    // The map's own bed, if it has one.
-    if (this.bed) {
-      this.bedBus = this.gain(this.level(this.bed.kind));
-      this.bedBus.connect(this.master);
-      this.bed.start(this, this.bedBus);
-    }
   }
 
   gain(v) { const g = this.ctx.createGain(); g.gain.value = v; return g; }
@@ -192,7 +180,7 @@ export class AudioSys {
   }
 
   // s: { inCar, focus, hour, night, ... }; rain: how hard it is raining, 0 to 1.
-  // Rain is muffled inside the car. A map's own bed is handed the same s.
+  // Rain is muffled inside the car.
   update(s, rain) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
@@ -209,6 +197,5 @@ export class AudioSys {
       if (Math.random() < 0.35) this.playBell(t + 0.05 + (Math.random() < 0.5 ? 0.52 : 1.04));
       this.nextNote = t + 1.6 + Math.random() * 5;
     }
-    if (this.bed) this.bed.update(this, s, t);
   }
 }

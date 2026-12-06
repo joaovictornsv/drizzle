@@ -6,18 +6,13 @@ import { Input } from './input.js';
 import { Player } from './player.js';
 import { AudioSys } from './audio.js';
 import { Post } from './post.js';
+import { makeWorld } from './island.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
 const query = new URLSearchParams(location.search);
 const auto = query.has('auto'); // run without pointer lock (testing)
 
-// Which map: the one in the address, else the one last chosen. Only that map's
-// code and models are loaded; changing map loads the page again.
-const MAPS = { island: () => import('./island.js'), village: () => import('./village/index.js') };
-let mapId = query.get('map');
-try { mapId = mapId || localStorage.getItem('drizzle.map'); } catch { /* ignore */ }
-if (!MAPS[mapId]) mapId = 'island';
 
 // The scene is drawn into post.js's own buffer, so the canvas needs no depth or antialiasing.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
@@ -30,7 +25,7 @@ const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.25, 1
 
 // The map itself: its ground and buildings (city), the thing you fly (car), the
 // spares left about (parked), its chart, and everything that moves in it.
-const world = (await MAPS[mapId]()).makeWorld({ scene, $, pick: (place) => pickPlace(place) });
+const world = makeWorld({ scene, $, pick: (place) => pickPlace(place) });
 const { city, car, parked, map, mini } = world;
 let savedTheme = null;
 try { savedTheme = localStorage.getItem('drizzle.theme'); } catch { /* ignore */ }
@@ -185,14 +180,8 @@ $('theme').addEventListener('click', (e) => { if (e.target.dataset.v) setTheme(e
 setTheme(sky.theme, false);
 
 // --- sound panel (on the title / pause screen) -----------------------------
-// Music and rain, and the map's own bed of sound if it has one (its controls are hidden otherwise).
+// Music and rain.
 const BEDS = [['music', 'music', 'Music'], ['rain', 'rain', 'Rain']]; // [setting, the id its controls end in, name]
-if (audio.bed) {
-  BEDS.push([audio.bed.kind, 'bed', audio.bed.name]);
-  for (const el of document.querySelectorAll('.bed')) el.hidden = false;
-  $('lbl-bed').textContent = `${audio.bed.name} sound`;
-  $('k-bed').textContent = `${audio.bed.name} sound: quieter / louder`;
-}
 function syncSound() {
   for (const [kind, id] of BEDS) {
     $(`vol-${id}`).value = Math.round(audio.vol[kind] * 100);
@@ -213,15 +202,6 @@ for (const [kind, id] of BEDS) {
 }
 syncSound();
 
-// --- which map ---------------------------------------------------------------
-// Choosing the other map loads the page again with it: only one is ever in memory.
-for (const b of $('opt-map').children) b.setAttribute('aria-pressed', String(b.dataset.v === mapId));
-$('opt-map').addEventListener('click', (e) => {
-  const id = e.target.dataset.v;
-  if (!id || id === mapId) return;
-  try { localStorage.setItem('drizzle.map', id); } catch { /* ignore */ }
-  if (query.has('map')) { query.set('map', id); location.search = query.toString(); } else location.reload();
-});
 // The words on the title screen and beside the map that are not the same on every map.
 for (const [id, text] of Object.entries(world.words.page || {})) $(id).textContent = text;
 
@@ -310,7 +290,7 @@ const tour = world.tour(player, input, {
   say: (text) => toast(text, 4),
   hop: (x, z, y = 0) => cut(() => { player.pos.set(x, y, z); player.vel.set(0, 0, 0); player.onGround = true; }),
 });
-const ROUTE_KEY = mapId === 'island' ? 'drizzle.route' : `drizzle.route.${mapId}`;
+const ROUTE_KEY = 'drizzle.route';
 const stopName = world.stopName, MAX_STOPS = world.maxStops;
 const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 {

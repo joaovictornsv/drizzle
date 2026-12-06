@@ -180,15 +180,12 @@
     <span>Let time pass (day &amp; night theme)</span><kbd>hold T</kbd>
     <span>Music: quieter / louder / mute</span><kbd>1 / 2 / N</kbd>
     <span>Rain sound: quieter / louder</span><kbd>3 / 4</kbd>
-    <span class="bed" id="k-bed" hidden></span><kbd class="bed" hidden>5 / 6</kbd>
     <span>Rain on / off</span><kbd>R</kbd>
     <span>All sound off</span><kbd>0</kbd>
     <span>Hide the display</span><kbd>H</kbd>
   </div>
   <div class="sound" id="sound">
     <h2>Settings</h2>
-    <span id="lbl-map">Map</span>
-    <div class="seg wrap" id="opt-map" role="group" aria-labelledby="lbl-map"><button type="button" data-v="island">The Island</button><button type="button" data-v="village">The Village</button></div>
     <span>Rainfall</span>
     <span class="wide" id="rain-state"></span>
     <button type="button" id="tog-weather"></button>
@@ -200,10 +197,6 @@
     <input type="range" id="vol-rain" min="0" max="100" step="5">
     <output id="pct-rain" for="vol-rain"></output>
     <button type="button" id="tog-rain"></button>
-    <label for="vol-bed" class="bed" id="lbl-bed" hidden></label>
-    <input type="range" class="bed" id="vol-bed" min="0" max="100" step="5" hidden>
-    <output class="bed" id="pct-bed" for="vol-bed" hidden></output>
-    <button type="button" class="bed" id="tog-bed" hidden></button>
     <span id="lbl-theme" class="top">Theme</span>
     <div class="seg wrap" id="theme" role="group" aria-labelledby="lbl-theme"></div>
     <span id="lbl-mini">Minimap</span>

@@ -14,14 +14,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uGlint: { value: new THREE.Color(0, 0, 0) }, // the sun glittering on the water; black for none
   uPaint: { value: 1 }, // brightness of painted signs, which follow the daylight instead of glowing
-  // Lanes painted on open ground, for a map that has them: a chart of where they run (see
-  // village/build.js), the part of the world it covers (x, z, 1 / width, 1 / depth; all 0 for
-  // no chart), and what each kind of lane is paved with.
-  uLanes: { value: new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1) },
-  uLaneBox: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uPave: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
 };
-U.uLanes.value.needsUpdate = true;
 
 // Window light, for each tint a facade can ask for: [most windows, the odd one out].
 const WINDOW = [
@@ -79,9 +72,6 @@ uniform float uSpill;
 uniform vec3 uSkyRefl;
 uniform vec3 uSunDir;
 uniform vec3 uGlint;
-uniform sampler2D uLanes;
-uniform vec4 uLaneBox;
-uniform vec3 uPave[4];
 varying vec2 vUvF;
 flat varying vec3 vData;
 flat varying vec3 vWin[2];
@@ -108,18 +98,6 @@ const SOLID_MAIN_F = /* glsl */ `
   vec2 fwUv = fwidth(vUvF);
   float fwW = fwidth(vWPos.x) + fwidth(vWPos.z);
   vec3 toCam = normalize(cameraPosition - vWPos);
-
-  if (sType > 11.5 && sType < 12.5 && uLaneBox.z > 0.0) {
-    // Open ground with lanes across it. The chart gives the distance to the nearest lane's
-    // edge (red; half is the edge itself, 8 m from end to end) and which kind it is.
-    vec4 lm = textureLod(uLanes, (vWPos.xz - uLaneBox.xy) * uLaneBox.zw, 0.0);
-    float on = clamp(0.5 - (lm.r - 0.5) * 8.0 / max(fwW, 0.04), 0.0, 1.0);
-    if (on > 0.0) {
-      vec3 pave = lm.g > 0.5 ? uPave[1] : lm.b > 0.5 ? uPave[2] : lm.a > 0.5 ? uPave[3] : uPave[0];
-      diffuseColor.rgb = mix(diffuseColor.rgb, pave, on);
-      if (on > 0.5) sType = lm.g > 0.5 ? 13.0 : lm.b > 0.5 ? 15.0 : lm.a > 0.5 ? 14.0 : 11.0;
-    }
-  }
 
   if (sType > 0.5 && sType < 5.5) {
     // Procedural windows: one cell per window, lit or dark by hash.
@@ -368,8 +346,7 @@ const uvOf = ([x, y], w, h) => [x / AW, 1 - (y + h) / AH, (x + w) / AW, 1 - y / 
 // Where each word sits, by word. The layout is fixed, so this is known before it is drawn.
 export const SIGN_H = Object.fromEntries(H_WORDS.map((w, i) => [w, uvOf(hAt(i), 128, 64)]));
 export const SIGN_V = Object.fromEntries(V_WORDS.map((w, i) => [w, uvOf(vAt(i), 32, 128)]));
-// The middle of the white block. The village's atlas (village/signs.js) is half the size
-// and has its white block at the same place in uv, so this works for both.
+// The middle of the white block.
 export const WHITE_UV = [(960 + 32) / AW, 1 - (256 + 128) / AH];
 
 export function makeSignAtlas() {
