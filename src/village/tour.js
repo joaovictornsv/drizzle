@@ -1,17 +1,20 @@
 // Routes in the village: a list of places that the game walks or flies through
 // by itself. It does what tour.js does on the island and is used by main.js in
 // the same way; only the ways are different. On foot it keeps to the lanes, the
-// quay, the stairways and the pier. In the seaplane it takes off from the water,
-// flies over each stop in turn and goes on circling the bay after the last.
+// quay, the stairways and the pier. In the seaplane it takes off from the water
+// and flies over each stop in turn. After the last it comes down there if that is
+// on the water, and taxis to it; otherwise it goes on circling the bay.
 import { LIMIT, MID, LANES, STEP, SEA } from './land.js';
 import { nameAt } from './chart.js';
 import { plan, QTOP, MOLE_TOP } from './town.js';
-import { CEILING } from './plane.js';
+import { CEILING, FLOAT } from './plane.js';
 
 export const MAX_STOPS = 8;
 const CRUISE = 60; // metres up a flight holds, unless it began higher
 const OVER = 24; // metres a flight keeps above the land ahead of it
 const NEAR = 45; // metres from a lane a stop may be and still be walked to
+const GLIDE = 0.2; // the slope a flight comes down at to a last stop on the water
+const BERTH = 12; // metres from that stop it stops at
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const facing = (dx, dz) => Math.atan2(-dx, -dz); // yaw 0 looks north, down -z
@@ -127,6 +130,8 @@ export class Tour {
     this.idle = 9;
     this.alt = clamp(Math.max(CRUISE, this.car.pos.y), CRUISE, CEILING - 30);
     this.wayAt = -9;
+    this.up = false; // it has been in the air
+    this.taxi = false; // it has come down again, at the end
     this.head(1);
   }
 
@@ -155,6 +160,12 @@ export class Tour {
   hold() {
     this.player.auto = null;
     this.car.guide = null;
+  }
+
+  // Flying the last leg of a route that ends there, to a stop on the water: it comes down on it.
+  get alighting() {
+    const s = this.run[this.i];
+    return this.kind === 'drive' && this.i === this.run.length - 1 && !this.round && this.city.water(s.x, s.z);
   }
 
   update(dt) {
@@ -217,7 +228,20 @@ export class Tour {
     const dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz), g = this.steer;
     let want = facing(dx, dz);
     car.guide = g;
+    const down = this.alighting;
 
+    if (car.afloat && down && this.up && !this.taxi) { this.taxi = true; this.fresh(); }
+    if (car.afloat && this.taxi) {
+      // Down on the water: on to the stop slowly, too slowly to lift off, and stop there,
+      // or where it gets no nearer (the quay, a moored plane).
+      if (d < this.near - 0.5) { this.near = d; this.stall = 0; } else this.stall += dt;
+      const err = angDiff(want, car.yaw), done = d < BERTH || this.stall > 4;
+      g.steer = d < BERTH ? 0 : clamp(err * 2, -1, 1);
+      g.lift = 0;
+      g.thr = done || Math.abs(err) > 1.2 ? 0 : clamp(d / 120, 0.05, 0.2) / car.pace;
+      if (done && car.speed < 0.5) { const name = this.next; this.stop(); this.say(`Down on the water: ${name}`); }
+      return;
+    }
     if (car.afloat) {
       // Taking off: the heading nearest the stop's that has open water ahead, full power, and up.
       if (this.t - this.wayAt > 0.4) {
@@ -234,21 +258,23 @@ export class Tour {
       g.lift = 1;
       return;
     }
-    if (d < 38) { this.reached(); return; }
+    this.up = true;
+    if (d < 38 && !down) { this.reached(); return; }
 
     // Space and Shift move the height it holds. Higher where the land ahead is.
     this.alt = clamp(this.alt + input.axis(['ShiftLeft', 'ShiftRight'], ['Space']) * 20 * dt, 25, CEILING - 30);
-    let need = this.alt;
+    // Coming down to the last stop: lower the nearer it is, down to the water short of it.
+    let need = down ? Math.min(this.alt, SEA + FLOAT - 3 + Math.max(0, d - 60) * GLIDE) : this.alt;
     const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
-    for (let a = 30; a <= 240; a += 30) {
+    for (let a = 30; a <= (down ? Math.min(240, d) : 240); a += 30) {
       const x = p.x + fx * a, z = p.z + fz * a;
       if (!city.water(x, z)) need = Math.max(need, city.groundY(x, z) + 14 + OVER);
     }
     // Keep inside the play area: turn for the middle of the bay when the stop is past its edge.
     if (Math.hypot(p.x - MID.x, p.z - MID.z) > LIMIT - 40) want = facing(MID.x - p.x, MID.z - p.z);
     g.steer = clamp(angDiff(want, car.yaw) * 1.8, -1, 1);
-    g.thr = 0.6;
+    g.thr = down ? clamp(d / 300, 0.2, 0.6) : 0.6; // power off as it comes in
     g.lift = clamp((Math.min(need, CEILING - 10) - p.y) / 8, -0.5, 1);
-    if (p.y < SEA + 12 && g.lift < 0.3) g.lift = 0.3; // never back onto the water
+    if (!down && p.y < SEA + 12 && g.lift < 0.3) g.lift = 0.3; // never back onto the water before the end
   }
 }

@@ -88,8 +88,9 @@ Fishing boats work in and out of the harbour, gulls follow them, people walk the
 and the lanes (with umbrellas when it rains), and the lighthouse turns its beam at
 night. The map (`M`), the minimap (`G`), travelling by map and routes work as on the
 island; a place here is any point you click. A walked route keeps to the lanes, the
-stairways and the pier. A flown one takes off by itself, passes over each stop and
-goes on circling the bay after the last, since a seaplane cannot stop in the air.
+stairways and the pier. A flown one takes off by itself and passes over each stop.
+When the last stop is on the water it comes down there and taxis to it; when it is on
+land it goes on circling the bay, since a seaplane cannot stop in the air.
 
 The village has its own themes (Day & night, Golden hour, Sea fog, Night, Sunny,
 Sunset), its own music, and a third sound setting, the harbour: waves, gulls, ropes
