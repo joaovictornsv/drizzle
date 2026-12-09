@@ -169,6 +169,14 @@ $('opt-mini').addEventListener('click', (e) => { if (e.target.dataset.v) setMini
   setMinimap(saved === '1');
 }
 
+// --- time and place at the bottom of the screen: a phone's stand-in for H ----
+function setBare(bare) {
+  hud.classList.toggle('bare', bare);
+  for (const b of $('opt-hud').children) b.setAttribute('aria-pressed', String((b.dataset.v === '0') === bare));
+}
+$('opt-hud').addEventListener('click', (e) => { if (e.target.dataset.v) setBare(e.target.dataset.v === '0'); });
+setBare(false);
+
 // --- theme: the look of the sky and the light ------------------------------
 // Each map has its own list. The choice is kept, and goes with you to another
 // map if that map has a theme of the same kind.
