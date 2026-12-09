@@ -126,7 +126,7 @@
   /* Phones and tablets: spectator mode. Keyboard hints go; the planner and two buttons come in. */
   .phone, #touch { display: none; }
   .touch .phone { display: block; }
-  .touch .keys, .touch .desk, .touch #prompt { display: none; }
+  .touch .keys, .touch .desk, .touch #prompt, body:not(.touch) .t-only, #hud.bare #clock, #hud.bare #info { display: none; }
   .touch #map { pointer-events: auto; overflow-y: auto; align-content: safe center; padding-top: 64px; }
   .touch #map > #route { display: block; }
   #touch { position: fixed; top: 14px; left: 14px; gap: 8px; }
@@ -229,6 +229,8 @@
     <div class="seg wrap" id="theme" role="group" aria-labelledby="lbl-theme"></div>
     <span id="lbl-mini">Minimap</span>
     <div class="seg" id="opt-mini" role="group" aria-labelledby="lbl-mini"><button type="button" data-v="0">off</button><button type="button" data-v="1">on</button></div>
+    <span id="lbl-hud" class="t-only">Time and place</span>
+    <div class="seg t-only" id="opt-hud" role="group" aria-labelledby="lbl-hud"><button type="button" data-v="0">off</button><button type="button" data-v="1">on</button></div>
     <span id="lbl-walk">Walking pace</span>
     <div class="seg" id="pace-walk" role="group" aria-labelledby="lbl-walk"><button type="button" data-v="0">slow</button><button type="button" data-v="1">normal</button><button type="button" data-v="2">fast</button></div>
     <span id="lbl-car">Car speed</span>
