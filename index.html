@@ -117,7 +117,7 @@
   .seg { display: flex; gap: 6px; }
   .seg button, #route .seg button { flex: 1; min-width: 0; }
   .sound .seg.wrap { flex-wrap: wrap; }
-  .sound .seg.wrap button { flex: 1 0 30%; white-space: nowrap; }
+  .sound .seg.wrap button { flex: 1 0 auto; white-space: nowrap; } /* as wide as its name, so a row wraps when full */
   .sound .top { align-self: start; padding-top: 6px; }
   .seg button[aria-pressed=true], #route .seg button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); background: rgba(95, 230, 240, 0.14); }
   .sound button:focus-visible, .sound input:focus-visible, #route button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
