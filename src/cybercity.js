@@ -51,6 +51,7 @@ export function makeWorld({ scene, $, pick }) {
     keep: (s) => [s.cx, s.cz],
     stop: (raw) => (Array.isArray(raw) ? { cx: raw[0], cz: raw[1] } : null),
     reachable: (p) => cell(p.cx, p.cz) !== '~',
+    blockAt: (x, z) => ({ cx: Math.floor(x / CELL), cz: Math.floor(z / CELL) }),
 
     // Arrive at a place chosen on the map: on foot, or in the car at the height it was flying.
     arrive(p, mode, player) {

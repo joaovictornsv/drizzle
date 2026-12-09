@@ -12,6 +12,10 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('c'), overlay = $('overlay'), hud = $('hud');
 const query = new URLSearchParams(location.search);
 const auto = query.has('auto'); // run without pointer lock (testing)
+// A phone or tablet: no keys and no mouse, so the game is watched (spectator
+// mode): a route is planned on the map and walked or flown by itself.
+const touch = query.has('mobile') || matchMedia('(hover: none) and (pointer: coarse)').matches;
+document.body.classList.toggle('touch', touch);
 
 
 // The scene is drawn into post.js's own buffer, so the canvas needs no depth or antialiasing.
@@ -217,6 +221,7 @@ function resume(viaEsc = false) {
   audio.start();
   const first = !started;
   started = true;
+  if (touch) { if (!tour.on) openMap(); return; }
   if (first) toast(world.words.begin, 5);
   if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
 }
@@ -226,7 +231,7 @@ function pause() {
   paused = true;
   pausedAt = performance.now();
   map.toggle(false);
-  $('go').textContent = 'click or press Esc to continue';
+  $('go').textContent = touch ? 'tap to continue' : 'click or press Esc to continue';
   overlay.classList.remove('off');
 }
 
@@ -234,8 +239,12 @@ overlay.addEventListener('click', () => resume());
 canvas.addEventListener('click', () => {
   if (paused && !auto) return;
   if (map.isOpen) closeMap(); // a click beside the map puts it away
-  else if (!hasMouse()) grabMouse();
+  else if (!hasMouse() && !touch) grabMouse();
 });
+// On touch the map panel takes taps itself: one on its backdrop puts it away.
+$('map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
+$('t-map').addEventListener('click', () => { if (map.isOpen) closeMap(); else openMap(); });
+$('t-menu').addEventListener('click', () => pause());
 
 // --- the big map ------------------------------------------------------------
 // The map needs a pointer to click with, so opening it lets go of the mouse
@@ -247,7 +256,7 @@ function openMap() {
 function closeMap(viaEsc = false) {
   if (!map.isOpen) return;
   map.toggle(false);
-  if (paused || auto) return;
+  if (paused || auto || touch) return;
   if (viaEsc) escGrab = true; else grabMouse().then(hintLater);
 }
 
@@ -297,16 +306,42 @@ const TAKE_OVER = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Arro
   tour.loop = saved.loop === true;
 }
 
-function startRoute() {
+// Walk or fly a route: kind is 'walk' or 'drive', and is what you are doing
+// unless the route was started from a phone's "walk it" or "fly it".
+function startRoute(kind = mode) {
   if (!tour.stops.length || travelling) return;
   const go = () => {
     tour.begin(mode);
-    toast(`${mode === 'walk' ? 'Walking' : 'Flying'} the route. Steer to take over`, 5);
+    toast(`${mode === 'walk' ? 'Walking' : 'Flying'} the route${touch ? '' : '. Steer to take over'}`, 5);
   };
-  map.setAdding(false);
+  map.setAdding(touch);
+  closeMap();
   // With several stops the first is where it begins; with one, where you are.
-  if (tour.stops.length > 1) travelTo(tour.stops[0], go);
-  else { closeMap(); go(); }
+  const first = tour.stops.length > 1 ? tour.stops[0] : null;
+  if (!first && kind === mode) { go(); return; }
+  tour.stop();
+  cut(() => {
+    board(kind);
+    if (first) world.arrive(first, mode, player);
+    go();
+  });
+}
+
+// Switch between walking and flying on the spot: into the car where you stand,
+// or out of it onto the street below.
+function board(kind) {
+  if (kind === mode) return;
+  if (kind === 'drive') {
+    car.pos.set(player.pos.x, player.pos.y + car.r, player.pos.z);
+    car.vel.set(0, 0, 0);
+    car.yaw = player.yaw;
+    enterCar();
+    return;
+  }
+  car.occupied = false;
+  mode = 'walk';
+  const under = world.blockAt(car.pos.x, car.pos.z);
+  if (world.reachable(under)) world.arrive(under, 'walk', player); else world.begin(player);
 }
 
 // A place chosen on the map: somewhere to go now, or a stop for the route.
@@ -327,8 +362,8 @@ function syncRoute() {
   routeShown = sig;
   try { localStorage.setItem(ROUTE_KEY, JSON.stringify({ stops: tour.stops.map(world.keep), loop: tour.loop })); } catch { /* ignore */ }
   let say;
-  if (tour.on) say = `${tour.kind === 'walk' ? 'Walking' : 'Flying'} to ${tour.next}. Steer to take over.`;
-  else if (!n) say = 'Places to walk or fly through by itself. Choose "adds a stop", then click places.';
+  if (tour.on) say = `${tour.kind === 'walk' ? 'Walking' : 'Flying'} to ${tour.next}.${touch ? '' : ' Steer to take over.'}`;
+  else if (!n) say = `Places to walk or fly through by itself. Choose "adds a stop", then ${touch ? 'tap' : 'click'} places.`;
   else if (n === 1) say = `From where you are to ${stopName(tour.stops[0])}.`;
   else say = `Begins at ${stopName(tour.stops[0])}: you are taken there first.`;
   if (n === MAX_STOPS) say += ' The list is full.';
@@ -337,8 +372,10 @@ function syncRoute() {
     + `<button type="button" data-i="${i}" aria-label="Remove stop ${i + 1}, ${stopName(s)}">×</button></li>`).join('');
   for (const b of $('route-pick').children) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === map.adding));
   for (const b of $('route-end').children) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === tour.loop));
-  $('route-go').textContent = tour.on ? 'stop' : mode === 'walk' ? 'walk it' : 'fly it';
+  $('route-go').textContent = tour.on ? 'stop' : touch || mode === 'walk' ? 'walk it' : 'fly it';
   $('route-go').disabled = !n;
+  $('route-fly').hidden = !touch || tour.on;
+  $('route-fly').disabled = !n;
   $('route-clear').disabled = !n;
 }
 $('route').addEventListener('click', (e) => {
@@ -350,7 +387,8 @@ $('route').addEventListener('click', (e) => {
   else if (b.dataset.i) tour.remove(Number(b.dataset.i));
   else if (b.id === 'route-clear') tour.clear();
   else if (tour.on) tour.stop();
-  else startRoute();
+  else if (b.id === 'route-fly') startRoute('drive');
+  else startRoute(touch ? 'walk' : mode);
   syncRoute();
 });
 syncRoute();
@@ -548,7 +586,8 @@ city.update(player.pos.x, player.pos.z, 9999);
 player.applyCamera(camera);
 prevCam.copy(camera.position);
 post.compile(scene, camera);
-$('go').textContent = 'click to wander';
+$('go').textContent = touch ? 'tap to plan a route' : 'click to wander';
+if (touch) map.setAdding(true);
 if (auto) overlay.classList.add('off');
 window.__g = {
   ...world.parts, world, scene, camera, renderer, post, city, sky, player, car, input, audio, rain, setRain, enterCar, exitCar, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach,

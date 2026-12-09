@@ -4,8 +4,8 @@ import { SIZE, HALF, DISTRICTS, LANDMARKS, cell, coreDepth, landmarkAt } from '.
 const FONT = 'ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace';
 const SEA = '#070b16', STREET = '#141a2c', CAR = '#ff9a3a', YOU = '#5fe6f0', INK = '#0a0d18', ROUTE = '#ff5c9a';
 // CSS pixels the two columns beside the map, the gaps and the padding take up,
-// and the narrowest window all three fit in (as in index.html).
-const SIDES = 642, ROOMY = 882;
+// the narrowest window all three fit in, and the width below which they stack (as in index.html).
+const SIDES = 642, ROOMY = 882, NARROW = 600;
 
 // "You are here": an arrow pointing the way you face. Yaw 0 looks north and
 // positive yaw turns left, hence the minus.
@@ -177,8 +177,9 @@ export class MapView {
   layout() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // As wide as the columns beside it leave room for. A narrower window has
-    // no route planner, and the map takes a good half of the width.
-    const wide = innerWidth >= ROOMY ? innerWidth - SIDES : innerWidth * 0.56;
+    // no route planner (but on touch), and the map takes a good half of the
+    // width; a phone held upright stacks the lists below a map as wide as it is.
+    const wide = innerWidth >= ROOMY ? innerWidth - SIDES : innerWidth >= NARROW ? innerWidth * 0.56 : innerWidth - 40;
     const css = this.css = Math.max(10, Math.floor(Math.min(wide, innerHeight * 0.76) / SIZE));
     const px = this.px = css * dpr, size = SIZE * px;
     for (const c of [this.canvas, this.blocks, this.base]) { c.width = size; c.height = size; }

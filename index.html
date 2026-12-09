@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Drizzle</title>
 <meta name="description" content="Cybercity: a quiet cyberpunk city on an island, in the rain. Walk the streets, or take the hover car up between the towers and out over the bay.">
 <meta property="og:type" content="website">
@@ -122,6 +122,30 @@
   .seg button[aria-pressed=true], #route .seg button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); background: rgba(95, 230, 240, 0.14); }
   .sound button:focus-visible, .sound input:focus-visible, #route button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .go { animation: none; } }
+
+  /* Phones and tablets: spectator mode. Keyboard hints go; the planner and two buttons come in. */
+  .phone, #touch { display: none; }
+  .touch .phone { display: block; }
+  .touch .keys, .touch .desk, .touch #prompt { display: none; }
+  .touch #map { pointer-events: auto; overflow-y: auto; align-content: safe center; padding-top: 64px; }
+  .touch #map > #route { display: block; }
+  #touch { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); gap: 8px; }
+  .touch #touch { display: flex; }
+  #touch button { font: inherit; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink); background: rgba(8, 5, 18, 0.6);
+    border: 1px solid rgba(233, 228, 245, 0.35); border-radius: 4px; padding: 10px 14px; cursor: pointer; }
+  .note { max-width: 34em; margin: 4px 0 0; padding: 12px 16px; font-size: 12px; line-height: 1.7; letter-spacing: 0.08em; color: var(--ink);
+    border: 1px solid rgba(95, 230, 240, 0.4); border-radius: 6px; background: rgba(8, 5, 18, 0.5); }
+  /* A narrow screen stacks the map over its lists. */
+  @media (max-width: 599px) {
+    #map > div, #map > #route { width: 100%; max-width: 420px; }
+    #map > #route { order: 1; }
+    #overlay { padding: 20px 16px; }
+    h1 { letter-spacing: 0.3em; padding-left: 0.3em; }
+    .sound { grid-template-columns: auto minmax(0, 1fr) 3.2em; padding: 12px; gap: 8px 10px; width: 100%; max-width: 420px; }
+    .sound .wide { grid-column: 2 / 3; }
+    .sound button { min-width: 0; }
+    .sound .seg, .sound > button { grid-column: 2 / -1; }
+  }
 </style>
 </head>
 <body>
@@ -140,7 +164,7 @@
   <canvas id="mapc" aria-label="Map of Cybercity"></canvas>
   <div>
     <div id="legend"></div>
-    <p class="mapkey"><b style="color: var(--cyan)">▲</b>you &nbsp; <b style="color: #ff9a3a">◆</b><span id="key-yours">your car</span> &nbsp; <b style="color: #ff9a3a">●</b><span id="key-spares">parked cars</span><span id="map-tip"></span><kbd>M</kbd> or <kbd>Esc</kbd> close the map</p>
+    <p class="mapkey"><b style="color: var(--cyan)">▲</b>you &nbsp; <b style="color: #ff9a3a">◆</b><span id="key-yours">your car</span> &nbsp; <b style="color: #ff9a3a">●</b><span id="key-spares">parked cars</span><span id="map-tip"></span><span class="desk"><kbd>M</kbd> or <kbd>Esc</kbd> close the map</span></p>
   </div>
   <div id="route">
     <h2>Route</h2>
@@ -150,15 +174,18 @@
     <ol id="route-stops"></ol>
     <span id="lbl-end">After the last stop</span>
     <div class="seg" id="route-end" role="group" aria-labelledby="lbl-end"><button type="button" data-v="0">stay there</button><button type="button" data-v="1">go round</button></div>
-    <div class="seg"><button type="button" id="route-go"></button><button type="button" id="route-clear">clear</button></div>
+    <div class="seg"><button type="button" id="route-go"></button><button type="button" id="route-fly" hidden>fly it</button><button type="button" id="route-clear">clear</button></div>
   </div>
 </div>
+
+<div id="touch"><button type="button" id="t-map">map</button><button type="button" id="t-menu">menu</button></div>
 
 <div id="fade"></div>
 
 <div id="overlay">
   <h1>DRIZZLE</h1>
   <p class="sub" id="sub">Cybercity, a quiet island city in the rain</p>
+  <p class="note phone">On a phone, Drizzle is for watching. Plan a route on the map, choose to walk it or fly it, and the game takes you through the city by itself.</p>
   <p class="go" id="go">loading…</p>
   <div class="cols">
   <div class="keys">
