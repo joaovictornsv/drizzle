@@ -587,7 +587,7 @@ player.applyCamera(camera);
 prevCam.copy(camera.position);
 post.compile(scene, camera);
 $('go').textContent = touch ? 'tap to plan a route' : 'click to wander';
-if (touch) map.setAdding(true);
+if (touch) { $('lbl-pick').textContent = 'A tap on a place'; map.setAdding(true); }
 if (auto) overlay.classList.add('off');
 window.__g = {
   ...world.parts, world, scene, camera, renderer, post, city, sky, player, car, input, audio, rain, setRain, enterCar, exitCar, map, mini, parked, tour, startRoute, setTheme, setMinimap, travelTo, openMap, closeMap, pace, setPace, carInReach,

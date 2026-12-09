@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drizzle</title>
 <meta name="description" content="Cybercity: a quiet cyberpunk city on an island, in the rain. Walk the streets, or take the hover car up between the towers and out over the bay.">
 <meta property="og:type" content="website">
@@ -129,7 +129,7 @@
   .touch .keys, .touch .desk, .touch #prompt { display: none; }
   .touch #map { pointer-events: auto; overflow-y: auto; align-content: safe center; padding-top: 64px; }
   .touch #map > #route { display: block; }
-  #touch { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); gap: 8px; }
+  #touch { position: fixed; top: 14px; left: 14px; gap: 8px; }
   .touch #touch { display: flex; }
   #touch button { font: inherit; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink); background: rgba(8, 5, 18, 0.6);
     border: 1px solid rgba(233, 228, 245, 0.35); border-radius: 4px; padding: 10px 14px; cursor: pointer; }
@@ -138,7 +138,8 @@
   /* A narrow screen stacks the map over its lists. */
   @media (max-width: 599px) {
     #map > div, #map > #route { width: 100%; max-width: 420px; }
-    #map > #route { order: 1; }
+    #map > #route { order: 1; } /* between the map and the long list of places */
+    #map > div { order: 2; }
     #overlay { padding: 20px 16px; }
     h1 { letter-spacing: 0.3em; padding-left: 0.3em; }
     .sound { grid-template-columns: auto minmax(0, 1fr) 3.2em; padding: 12px; gap: 8px 10px; width: 100%; max-width: 420px; }

@@ -156,7 +156,11 @@ export class MapView {
   point(p) {
     this.hover = p;
     this.canvas.style.cursor = p ? 'pointer' : 'default';
-    if (!p) { this.tip.textContent = this.adding ? 'Click a place to add a stop' : 'Click a place to travel there'; return; }
+    if (!p) {
+      const verb = document.body.classList.contains('touch') ? 'Tap' : 'Click'; // a phone, see main.js
+      this.tip.textContent = this.adding ? `${verb} a place to add a stop` : `${verb} a place to travel there`;
+      return;
+    }
     const lm = landmarkAt(p[0] - HALF, p[1] - HALF);
     this.tip.textContent = this.say(lm ? lm.name : DISTRICTS[cell(p[0] - HALF, p[1] - HALF)].name);
   }
