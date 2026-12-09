@@ -172,10 +172,15 @@ $('opt-mini').addEventListener('click', (e) => { if (e.target.dataset.v) setMini
 // --- time and place at the bottom of the screen: a phone's stand-in for H ----
 function setBare(bare) {
   hud.classList.toggle('bare', bare);
+  try { localStorage.setItem('drizzle.bare', bare ? '1' : '0'); } catch { /* ignore */ }
   for (const b of $('opt-hud').children) b.setAttribute('aria-pressed', String((b.dataset.v === '0') === bare));
 }
 $('opt-hud').addEventListener('click', (e) => { if (e.target.dataset.v) setBare(e.target.dataset.v === '0'); });
-setBare(false);
+{
+  let saved = null;
+  try { saved = localStorage.getItem('drizzle.bare'); } catch { /* ignore */ }
+  setBare(touch && saved === '1'); // desktop has no row to turn it back on with (H hides the whole display)
+}
 
 // --- theme: the look of the sky and the light ------------------------------
 // Each map has its own list. The choice is kept, and goes with you to another
