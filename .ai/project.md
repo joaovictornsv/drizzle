@@ -6,7 +6,7 @@ Drizzle: a calm walking game in the browser, built with three.js and Vite. Every
 - **Checks before a PR:** `npm run build`, plus `/perf-check` (`npm run perf`) for any change that can touch what is drawn or built each frame. Neither is needed for a docs-only change.
 - **Run the app:** `npm run dev` → http://localhost:5173.
 - **Test login:** none.
-- **Release:** none. `main` is deployed by its Docker image (`Dockerfile`, `nginx.conf`); there are no tags or releases.
+- **Release:** none. The repo has no deploy workflow; the Docker image (`Dockerfile`, `nginx.conf`) is built and run by hand. There are no tags or releases.
 - **Models and Effort:**
   - Sonnet · medium: palette and value tuning, small fixes in one place.
   - Sonnet · high: a bigger rendering change with a clear plan (an atlas, a shader).
