@@ -78,7 +78,7 @@ Needs Chrome (`CHROME=/path/to/chrome` if it is not `google-chrome`). A run take
   temporary folder instead.
 - Do not start a second copy of the tool while one is running: they share the GPU
   and both sets of numbers will be wrong.
-- Pushing to `main` deploys the game. Measure and check the pictures first.
+- Measure and check the pictures before anything reaches `main`.
 - A faster frame that looks different is a design change, not an optimisation. Say
   so and let the owner of the game choose.
 
