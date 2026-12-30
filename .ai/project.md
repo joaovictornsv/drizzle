@@ -6,7 +6,7 @@ Drizzle: a calm walking game in the browser, built with three.js and Vite. Every
 - **Checks before a PR:** `npm run build`, plus `/perf-check` (`npm run perf`) for any change that can touch what is drawn or built each frame. Neither is needed for a docs-only change.
 - **Run the app:** `npm run dev` → http://localhost:5173.
 - **Test login:** none.
-- **Release:** none. The game is hosted on Cloudflare Workers at https://drizzle.joaovictornsv.workers.dev/, set up outside this repo (no deploy workflow or Wrangler config here). The Docker image (`Dockerfile`, `nginx.conf`) is only for self-hosting. There are no tags or releases.
+- **Release:** none. The game is hosted on Cloudflare Workers at https://drizzle.joaovictornsv.workers.dev/. **Every push to `main` deploys it**: Cloudflare builds it ("Workers Builds: drizzle" check), set up in its dashboard, not in this repo. Pull requests get no check. The Docker image (`Dockerfile`, `nginx.conf`) is only for self-hosting. There are no tags or releases.
 - **Models and Effort:**
   - Sonnet · medium: palette and value tuning, small fixes in one place.
   - Sonnet · high: a bigger rendering change with a clear plan (an atlas, a shader).
