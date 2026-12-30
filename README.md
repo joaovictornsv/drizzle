@@ -4,6 +4,8 @@ Cybercity: a quiet cyberpunk city on an island, in the rain. Walk the streets in
 person, or take the hover car up between the towers and out over the bay. There is
 nothing to win; it is a place to look at.
 
+Play it at <https://drizzle.joaovictornsv.workers.dev/>.
+
 "Drizzle" is a working title: change it in `index.html`.
 
 ## Run
@@ -109,8 +111,12 @@ buttons, and the settings are remembered.
 
 ## Deploy
 
-`Dockerfile` builds the site and serves it with nginx on port 8080, so it runs
-anywhere a container does:
+The game is a static site: `npm run build` writes it to `dist`. It is hosted on
+Cloudflare Workers at <https://drizzle.joaovictornsv.workers.dev/>. If the address
+changes, update the `og:` and `twitter:` links in `index.html` too.
+
+To host it yourself, `Dockerfile` builds the site and serves it with nginx on port
+8080, so it runs anywhere a container does:
 
 ```sh
 docker build -t drizzle . && docker run --rm -p 8080:8080 drizzle
